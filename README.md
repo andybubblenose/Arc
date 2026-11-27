@@ -1,6 +1,6 @@
 # Arc
 
-[GitHub: andyfiredurf/Arc](https://github.com/andyfiredurf/Arc)
+[GitHub: andybubblenose/Arc](https://github.com/andybubblenose/Arc)
 
 **RU:** Проект настольной среды для архитектурного и предметного проектирования: эскизы, точная B-rep/NURBS-геометрия, геометрические и аналитические узлы.
 
