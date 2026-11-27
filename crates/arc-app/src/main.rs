@@ -2,7 +2,7 @@ use arc_scene::Scene;
 use arc_viewport::{
     camera::Camera,
     navigation::{Buttons, CameraAction, NavigationTool, SketchUpProfile},
-    renderer::ViewportRenderer,
+    renderer::{ViewportRenderer, VisualStyle},
 };
 use eframe::egui::{self, Color32, Key, PointerButton, RichText};
 use glam::DVec2;
@@ -26,6 +26,7 @@ struct ArcApp {
     gesture: Option<Gesture>,
     demo: Demo,
     show_grid: bool,
+    visual_style: VisualStyle,
     show_help: bool,
     viewport_size: DVec2,
     first_frame: bool,
@@ -60,6 +61,7 @@ impl ArcApp {
             gesture: None,
             demo: Demo::Cube,
             show_grid: true,
+            visual_style: VisualStyle::Shading,
             show_help: false,
             viewport_size: DVec2::new(1200.0, 700.0),
             first_frame: true,
@@ -258,6 +260,13 @@ impl eframe::App for ArcApp {
                 });
                 ui.checkbox(&mut self.camera.orthographic, "Orthographic");
                 ui.checkbox(&mut self.show_grid, "Grid");
+                egui::ComboBox::from_id_salt("visual-style")
+                    .selected_text(self.visual_style.label())
+                    .show_ui(ui, |ui| {
+                        for style in VisualStyle::ALL {
+                            ui.selectable_value(&mut self.visual_style, style, style.label());
+                        }
+                    });
                 ui.separator();
                 let mut demo = self.demo;
                 egui::ComboBox::from_id_salt("demo")
@@ -281,7 +290,7 @@ impl eframe::App for ArcApp {
                 ui.separator();
                 ui.label("Z up");
                 ui.separator();
-                ui.label("Shading");
+                ui.label(self.visual_style.label());
                 ui.separator();
                 ui.label(format!(
                     "{} vertices · {} triangles",
@@ -316,6 +325,7 @@ impl eframe::App for ArcApp {
                         (size.x * scale).round() as u32,
                         (size.y * scale).round() as u32,
                     ],
+                    self.visual_style,
                     self.show_grid,
                 );
                 ui.painter().image(

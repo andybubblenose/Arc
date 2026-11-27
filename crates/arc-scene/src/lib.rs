@@ -18,6 +18,8 @@ impl Bounds {
 pub struct Scene {
     pub shape: Shape,
     pub triangles: Vec<DVec3>,
+    /// Consecutive pairs sampled from exact topological edges for display only.
+    pub edge_lines: Vec<DVec3>,
     pub bounds: Bounds,
 }
 impl Scene {
@@ -30,6 +32,11 @@ impl Scene {
     fn from_shape(shape: Shape) -> Result<Self, GeometryError> {
         let triangles: Vec<_> = shape
             .triangle_points()
+            .iter()
+            .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
+            .collect();
+        let edge_lines = shape
+            .edge_line_points()
             .iter()
             .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
             .collect();
@@ -47,6 +54,7 @@ impl Scene {
         Ok(Self {
             shape,
             triangles,
+            edge_lines,
             bounds: Bounds { min, max },
         })
     }
@@ -89,6 +97,7 @@ mod tests {
     #[test]
     fn navigation_ray_selects_nearest_cube_face() {
         let scene = Scene::cube().unwrap();
+        assert_eq!(scene.edge_lines.len(), 24);
         let hit = scene.pick(DVec3::new(0.0, -2.0, 0.25), DVec3::Y).unwrap();
         assert!(hit.distance(DVec3::new(0.0, -0.25, 0.25)) < 1e-10);
         assert!(scene.pick(DVec3::splat(2.0), DVec3::Z).is_none());

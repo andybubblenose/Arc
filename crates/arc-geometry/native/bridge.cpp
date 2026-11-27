@@ -1,4 +1,5 @@
 #include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepAdaptor_Curve.hxx>
 #include <BRepCheck_Analyzer.hxx>
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -6,6 +7,7 @@
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_BSplineSurface.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
@@ -29,6 +31,8 @@ struct ArcPoint { double x, y, z; };
 struct ArcShape {
     TopoDS_Shape shape; // Authoritative exact OCCT shape, retained for the handle lifetime.
     std::vector<ArcPoint> triangles;
+    // Consecutive pairs sampled from topological edges, never tessellation diagonals.
+    std::vector<ArcPoint> edge_lines;
     std::vector<ArcPoint> vertices;
 };
 static thread_local char last_error[1024] = {};
@@ -60,7 +64,24 @@ static ArcShape* finish(TopoDS_Shape shape) {
     TopExp::MapShapes(result->shape, TopAbs_VERTEX, vertices);
     for (int i = 1; i <= vertices.Extent(); ++i)
         result->vertices.push_back(point(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i)))));
+
+    TopTools_IndexedMapOfShape edges;
+    TopExp::MapShapes(result->shape, TopAbs_EDGE, edges);
+    for (int i = 1; i <= edges.Extent(); ++i) {
+        BRepAdaptor_Curve curve(TopoDS::Edge(edges(i)));
+        GCPnts_QuasiUniformDeflection samples(curve, 0.001);
+        if (!samples.IsDone() || samples.NbPoints() < 2)
+            throw std::runtime_error("OCCT edge discretization failed");
+        ArcPoint previous = point(samples.Value(1));
+        for (int sample = 2; sample <= samples.NbPoints(); ++sample) {
+            ArcPoint current = point(samples.Value(sample));
+            result->edge_lines.push_back(previous);
+            result->edge_lines.push_back(current);
+            previous = current;
+        }
+    }
     if (result->triangles.empty()) throw std::runtime_error("Empty tessellation");
+    if (result->edge_lines.empty()) throw std::runtime_error("Empty edge discretization");
     return result.release();
 }
 
@@ -108,6 +129,8 @@ ArcShape* arc_make_nurbs_patch() noexcept {
 void arc_shape_free(ArcShape* shape) noexcept { delete shape; }
 std::size_t arc_triangle_point_count(const ArcShape* shape) noexcept { return shape->triangles.size(); }
 const ArcPoint* arc_triangle_points(const ArcShape* shape) noexcept { return shape->triangles.data(); }
+std::size_t arc_edge_line_point_count(const ArcShape* shape) noexcept { return shape->edge_lines.size(); }
+const ArcPoint* arc_edge_line_points(const ArcShape* shape) noexcept { return shape->edge_lines.data(); }
 std::size_t arc_vertex_count(const ArcShape* shape) noexcept { return shape->vertices.size(); }
 const ArcPoint* arc_vertices(const ArcShape* shape) noexcept { return shape->vertices.data(); }
 double arc_volume(const ArcShape* shape) noexcept {

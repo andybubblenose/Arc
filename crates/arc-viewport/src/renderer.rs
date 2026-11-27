@@ -20,14 +20,37 @@ struct Uniforms {
     view_projection: [[f32; 4]; 4],
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum VisualStyle {
+    Wireframe,
+    HiddenLine,
+    #[default]
+    Shading,
+}
+impl VisualStyle {
+    pub const ALL: [Self; 3] = [Self::Wireframe, Self::HiddenLine, Self::Shading];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Wireframe => "Wireframe",
+            Self::HiddenLine => "Hidden Line",
+            Self::Shading => "Shading",
+        }
+    }
+}
+
 pub struct ViewportRenderer {
     state: RenderState,
-    pipeline: wgpu::RenderPipeline,
-    line_pipeline: wgpu::RenderPipeline,
+    shading_pipeline: wgpu::RenderPipeline,
+    hidden_line_surface_pipeline: wgpu::RenderPipeline,
+    visible_line_pipeline: wgpu::RenderPipeline,
+    wire_line_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     vertices: wgpu::Buffer,
     vertex_count: u32,
+    edges: wgpu::Buffer,
+    edge_count: u32,
     grid: wgpu::Buffer,
     grid_count: u32,
     size: [u32; 2],
@@ -74,9 +97,9 @@ impl ViewportRenderer {
             bind_group_layouts: &[&layout],
             push_constant_ranges: &[],
         });
-        let make_pipeline = |line| {
+        let make_pipeline = |label, topology, fragment, depth_write, depth_compare, depth_bias| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(if line { "Grid lines" } else { "White shading" }), layout: Some(&pipeline_layout),
+            label: Some(label), layout: Some(&pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader, entry_point: Some("vs_main"), compilation_options: Default::default(),
                 buffers: &[wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -84,18 +107,53 @@ impl ViewportRenderer {
                     attributes: &wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3] }],
             },
             fragment: Some(wgpu::FragmentState {
-                module: &shader, entry_point: Some(if line { "fs_line" } else { "fs_main" }), compilation_options: Default::default(),
+                module: &shader, entry_point: Some(fragment), compilation_options: Default::default(),
                 targets: &[Some(wgpu::ColorTargetState { format: wgpu::TextureFormat::Rgba8Unorm, blend: None, write_mask: wgpu::ColorWrites::ALL })],
             }),
-            primitive: wgpu::PrimitiveState { topology: if line { wgpu::PrimitiveTopology::LineList } else { wgpu::PrimitiveTopology::TriangleList }, cull_mode: None, ..Default::default() },
-            depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: !line,
-                depth_compare: wgpu::CompareFunction::LessEqual, stencil: Default::default(), bias: Default::default() }),
+            primitive: wgpu::PrimitiveState { topology, cull_mode: None, ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: depth_write,
+                depth_compare, stencil: Default::default(), bias: depth_bias }),
             multisample: Default::default(), multiview: None, cache: None,
         })
         };
-        let pipeline = make_pipeline(false);
-        let line_pipeline = make_pipeline(true);
+        let shading_pipeline = make_pipeline(
+            "White shading",
+            wgpu::PrimitiveTopology::TriangleList,
+            "fs_main",
+            true,
+            wgpu::CompareFunction::LessEqual,
+            Default::default(),
+        );
+        let hidden_line_surface_pipeline = make_pipeline(
+            "Hidden Line occluding surfaces",
+            wgpu::PrimitiveTopology::TriangleList,
+            "fs_hidden",
+            true,
+            wgpu::CompareFunction::LessEqual,
+            Default::default(),
+        );
+        let visible_line_pipeline = make_pipeline(
+            "Visible geometry and grid lines",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_line",
+            false,
+            wgpu::CompareFunction::LessEqual,
+            wgpu::DepthBiasState {
+                constant: -2,
+                slope_scale: -1.0,
+                clamp: 0.0,
+            },
+        );
+        let wire_line_pipeline = make_pipeline(
+            "Unoccluded wireframe lines",
+            wgpu::PrimitiveTopology::LineList,
+            "fs_line",
+            false,
+            wgpu::CompareFunction::Always,
+            Default::default(),
+        );
         let (vertices, vertex_count) = Self::mesh_buffer(device, scene);
+        let (edges, edge_count) = Self::edge_buffer(device, scene);
         let mut lines = Vec::new();
         let mut line = |a: [f32; 3], b: [f32; 3], color| {
             for position in [a, b] {
@@ -130,12 +188,16 @@ impl ViewportRenderer {
         );
         Self {
             state,
-            pipeline,
-            line_pipeline,
+            shading_pipeline,
+            hidden_line_surface_pipeline,
+            visible_line_pipeline,
+            wire_line_pipeline,
             uniform,
             bind_group,
             vertices,
             vertex_count,
+            edges,
+            edge_count,
             grid,
             grid_count,
             size: [1, 1],
@@ -172,8 +234,28 @@ impl ViewportRenderer {
             vertices.len() as u32,
         )
     }
+    fn edge_buffer(device: &wgpu::Device, scene: &Scene) -> (wgpu::Buffer, u32) {
+        let vertices: Vec<_> = scene
+            .edge_lines
+            .iter()
+            .map(|point| Vertex {
+                position: point.as_vec3().to_array(),
+                normal: [0.0; 3],
+                color: [0.12; 3],
+            })
+            .collect();
+        (
+            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("OCCT topological edges"),
+                contents: bytemuck::cast_slice(&vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            }),
+            vertices.len() as u32,
+        )
+    }
     pub fn set_scene(&mut self, scene: &Scene) {
         (self.vertices, self.vertex_count) = Self::mesh_buffer(&self.state.device, scene);
+        (self.edges, self.edge_count) = Self::edge_buffer(&self.state.device, scene);
     }
     fn targets(device: &wgpu::Device, size: [u32; 2]) -> (wgpu::TextureView, wgpu::TextureView) {
         let make = |format, usage| {
@@ -210,6 +292,7 @@ impl ViewportRenderer {
         camera: &Camera,
         scene: &Scene,
         size: [u32; 2],
+        style: VisualStyle,
         show_grid: bool,
     ) -> egui::TextureId {
         let max = self.state.device.limits().max_texture_dimension_2d;
@@ -244,7 +327,7 @@ impl ViewportRenderer {
                 });
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Shaded scene"),
+                label: Some("Visual style scene"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.color,
                     depth_slice: None,
@@ -271,14 +354,30 @@ impl ViewportRenderer {
                 occlusion_query_set: None,
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_pipeline(&self.pipeline);
-            pass.set_vertex_buffer(0, self.vertices.slice(..));
-            pass.draw(0..self.vertex_count, 0..1);
+            match style {
+                VisualStyle::Wireframe => {}
+                VisualStyle::HiddenLine => {
+                    pass.set_pipeline(&self.hidden_line_surface_pipeline);
+                    pass.set_vertex_buffer(0, self.vertices.slice(..));
+                    pass.draw(0..self.vertex_count, 0..1);
+                }
+                VisualStyle::Shading => {
+                    pass.set_pipeline(&self.shading_pipeline);
+                    pass.set_vertex_buffer(0, self.vertices.slice(..));
+                    pass.draw(0..self.vertex_count, 0..1);
+                }
+            }
             if show_grid {
-                pass.set_pipeline(&self.line_pipeline);
+                pass.set_pipeline(&self.visible_line_pipeline);
                 pass.set_vertex_buffer(0, self.grid.slice(..));
                 pass.draw(0..self.grid_count, 0..1);
             }
+            pass.set_pipeline(match style {
+                VisualStyle::Wireframe => &self.wire_line_pipeline,
+                VisualStyle::HiddenLine | VisualStyle::Shading => &self.visible_line_pipeline,
+            });
+            pass.set_vertex_buffer(0, self.edges.slice(..));
+            pass.draw(0..self.edge_count, 0..1);
         }
         self.state.queue.submit([encoder.finish()]);
         self.texture_id
@@ -323,11 +422,15 @@ mod tests {
         let mut viewport = ViewportRenderer::new(state, &cube);
         let mut camera = Camera::default();
         camera.fit(cube.bounds, 1.0);
-        viewport.render(&camera, &cube, [128, 128], true);
+        for style in VisualStyle::ALL {
+            viewport.render(&camera, &cube, [128, 128], style, true);
+        }
         let nurbs = Scene::nurbs_patch().unwrap();
         viewport.set_scene(&nurbs);
         camera.fit(nurbs.bounds, 1.0);
-        viewport.render(&camera, &nurbs, [128, 128], false);
+        for style in VisualStyle::ALL {
+            viewport.render(&camera, &nurbs, [128, 128], style, false);
+        }
         viewport
             .state
             .device

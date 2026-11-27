@@ -6,7 +6,7 @@
 
 **EN:** A planned desktop environment for architectural and object design: sketches, exact B-rep/NURBS geometry, and geometric and analytical nodes.
 
-> **Статус / Status:** ранний Windows-прототип ENV-001: точный куб/NURBS через OCCT, Shading и камера на wgpu/egui. Инструменты моделирования, Ribbon, Import/Export и установщик ещё не реализованы. / Early Windows ENV-001 prototype: exact OCCT cube/NURBS, Shading, and a wgpu/egui camera. Modeling tools, Ribbon, Import/Export, and an installer are not implemented yet.
+> **Статус / Status:** ранний Windows-прототип M1: точный куб/NURBS через OCCT, Wireframe, Hidden Line, Shading с рёбрами и камера на wgpu/egui. Инструменты моделирования, Ribbon, Import/Export и установщик ещё не реализованы. / Early Windows M1 prototype: exact OCCT cube/NURBS, Wireframe, Hidden Line, edge-overlay Shading, and a wgpu/egui camera. Modeling tools, Ribbon, Import/Export, and an installer are not implemented yet.
 
 ## Первый этап / First milestone
 

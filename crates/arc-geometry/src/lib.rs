@@ -22,6 +22,8 @@ unsafe extern "C" {
     fn arc_shape_free(shape: *mut c_void);
     fn arc_triangle_point_count(shape: *const c_void) -> usize;
     fn arc_triangle_points(shape: *const c_void) -> *const Point3;
+    fn arc_edge_line_point_count(shape: *const c_void) -> usize;
+    fn arc_edge_line_points(shape: *const c_void) -> *const Point3;
     fn arc_vertex_count(shape: *const c_void) -> usize;
     fn arc_vertices(shape: *const c_void) -> *const Point3;
     fn arc_volume(shape: *const c_void) -> f64;
@@ -84,6 +86,17 @@ impl Shape {
             )
         }
     }
+    /// Consecutive point pairs representing only OCCT topological edges.
+    pub fn edge_line_points(&self) -> &[Point3] {
+        // SAFETY: a successfully constructed handle has a non-empty immutable vector;
+        // its allocation is owned by self and cannot change while borrowed.
+        unsafe {
+            std::slice::from_raw_parts(
+                arc_edge_line_points(self.handle.as_ptr()),
+                arc_edge_line_point_count(self.handle.as_ptr()),
+            )
+        }
+    }
     pub fn vertices(&self) -> &[Point3] {
         // SAFETY: bridge access uses a live handle. Zero length is handled separately
         // because an empty C++ vector is allowed to have a null data pointer.
@@ -121,6 +134,7 @@ mod tests {
         let cube = Shape::cube(0.5).unwrap();
         assert_eq!(cube.vertices().len(), 8);
         assert_eq!(cube.triangle_points().len(), 36);
+        assert_eq!(cube.edge_line_points().len(), 24);
         assert!((cube.volume().unwrap() - 0.125).abs() < 1e-12);
         for p in cube.vertices() {
             assert!((p.x.abs() - 0.25).abs() < 1e-12);
@@ -140,6 +154,8 @@ mod tests {
         let patch = Shape::nurbs_patch().unwrap();
         assert_eq!(patch.vertices().len(), 4);
         assert!(patch.triangle_points().len() > 6);
+        assert!(patch.edge_line_points().len() >= 8);
+        assert_eq!(patch.edge_line_points().len() % 2, 0);
         assert!(
             patch
                 .triangle_points()

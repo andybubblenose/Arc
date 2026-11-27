@@ -2,11 +2,11 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early ENV-001 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Shading, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. Ribbon, Tape Measure, model placement, settings, file operations, and the other styles below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, Shading with edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. Ribbon, Tape Measure, model placement, settings, and file operations below still describe agreed future behavior.
 
 ## Running the prototype
 
-After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, focal length, projection, grid, and a `Cube · 0.5 m` / `NURBS surface` selector.
+After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, focal length, projection, grid, visual-style, and a `Cube · 0.5 m` / `NURBS surface` selector.
 
 ## Getting started
 
@@ -26,7 +26,7 @@ The initial profile resembles SketchUp; complete behavioral parity is not promis
 | Change Focal Length | Camera's Focal Length field; Shift-drag while Zoom is active |
 | Cancel current action | Esc |
 
-Orbit preserves the Z vertical. At gesture start, the pivot is the selection center, otherwise the point under the pointer, otherwise the current camera target. Zoom over empty space uses the plane through the camera target. Navigation temporarily suspends Tape Measure, then resumes it with its first point preserved.
+Orbit preserves the Z vertical. At gesture start, the current prototype uses the point under the pointer, otherwise the current camera target. Once selection is implemented, its center will take priority. Zoom over empty space uses the plane through the camera target. Navigation will temporarily suspend Tape Measure, then resume it with its first point preserved.
 
 Focal Length changes perspective without moving the camera; normal Zoom changes distance. The UI displays millimeters and horizontal Field of View. Focal length does not apply in Orthographic, where Zoom changes scale. Perspective, Orthographic, Top, Front, Right, and Iso views are provided. Fit All frames objects; in an empty scene it restores the initial view without creating a cube.
 
@@ -34,12 +34,14 @@ Focal Length changes perspective without moving the camera; normal Zoom changes 
 
 | Style | Result |
 |---|---|
-| Wireframe | Planned: all geometric edges, including occluded edges |
-| Hidden Line | Planned: visible edges only, with unshaded occluding surfaces |
-| Shading | Implemented: white surfaces with simple lighting; initial style |
+| Wireframe | All geometric edges, including occluded edges |
+| Hidden Line | Visible geometric edges with white, unshaded occluding surfaces |
+| Shading | White surfaces with simple lighting and visible geometric edges; initial style |
 | Materials | Planned: basic opaque object colors; textures and PBR later |
 
-CAD-face tessellation diagonals are hidden. An imported triangle mesh has source edges that may remain visible.
+The style selector in the top bar switches immediately. CAD-face tessellation diagonals are hidden: the renderer receives edge curves separately from OCCT topology. An imported triangle mesh will use its source edges when mesh import is implemented.
+
+Style customization is planned separately: per-style edge color and width, surface color, live preview, reset, and persistence. These settings will affect display only, not geometry or assigned materials.
 
 Settings includes `Default Object Color` and `Default Background Color`, persisted across launches. Default object color applies to objects without an assigned material in Materials mode; changing it does not overwrite materials. Shading surfaces remain white. Background changes apply immediately in every style. Reset Defaults restores white and `#D9D9D9`.
 

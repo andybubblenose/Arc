@@ -56,15 +56,27 @@ mod tests {
     #[test]
     fn temporary_navigation_and_modifiers_have_priority() {
         let p = SketchUpProfile;
+        let active_tool = NavigationTool::Zoom;
         assert_eq!(
             p.drag_action(
                 Buttons {
                     middle: true,
                     ..Default::default()
                 },
-                NavigationTool::Zoom
+                active_tool
             ),
             Some(CameraAction::Orbit)
+        );
+        assert_eq!(
+            p.drag_action(
+                Buttons {
+                    primary: true,
+                    ..Default::default()
+                },
+                active_tool
+            ),
+            Some(CameraAction::Zoom),
+            "temporary middle-button navigation must not replace the active tool"
         );
         assert_eq!(
             p.drag_action(

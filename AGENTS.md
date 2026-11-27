@@ -35,8 +35,8 @@
 
 - RU: Новый проект: куб 0,5 м, основание на Z=0, центр основания в начале координат; белый объект (#FFFFFF), фон #D9D9D9, перспективный вид и профиль SketchUp. Ribbon закрепляется внутри окна у любой из четырёх сторон.
 - EN: New project: a 0.5 m cube with its base on Z=0 and base center at the origin; white object (#FFFFFF), #D9D9D9 background, perspective view, and SketchUp navigation profile. The Ribbon docks inside any of the four window edges.
-- RU: Wireframe показывает все рёбра, Hidden Line скрывает перекрытые рёбра, Shading показывает белые затенённые поверхности. Цвета материалов видны в отдельном режиме Materials. Настройка цвета не меняет геометрию и назначенные материалы.
-- EN: Wireframe shows all edges, Hidden Line hides occluded edges, and Shading shows white shaded surfaces. Material colors appear in a separate Materials mode. Display settings do not change geometry or assigned materials.
+- RU: Wireframe показывает все рёбра, Hidden Line скрывает перекрытые рёбра, Shading показывает белые затенённые поверхности и видимые геометрические рёбра. Цвета материалов видны в отдельном режиме Materials. Настройка цвета не меняет геометрию и назначенные материалы.
+- EN: Wireframe shows all edges, Hidden Line hides occluded edges, and Shading shows white shaded surfaces with visible geometric edges. Material colors appear in a separate Materials mode. Display settings do not change geometry or assigned materials.
 - RU: Полный интерфейс приложения — английский. Идентификаторы кода/API — английские. Руководства поддерживать в docs/ru и docs/en; AGENTS.md, TASKS.md и README.md — двуязычные, с одинаковым смыслом.
 - EN: All application UI is English. Code/API identifiers are English. Maintain guides in docs/ru and docs/en; AGENTS.md, TASKS.md, and README.md are bilingual with equivalent meaning.
 

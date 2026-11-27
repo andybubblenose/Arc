@@ -23,4 +23,5 @@ struct Output {
     let intensity = 0.62 + 0.38 * max(dot(n, light), 0.0);
     return vec4<f32>(v.color * intensity, 1.0);
 }
+@fragment fn fs_hidden() -> @location(0) vec4<f32> { return vec4<f32>(1.0, 1.0, 1.0, 1.0); }
 @fragment fn fs_line(v: Output) -> @location(0) vec4<f32> { return vec4<f32>(v.color, 1.0); }

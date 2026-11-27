@@ -2,7 +2,7 @@
 
 [Русский](../ru/developer-guide.md) · [Home](../../README.md) · [Instructions](../../AGENTS.md)
 
-**Status:** the Cargo workspace and ENV-001 prototype are implemented. Builds, FFI, exact geometry, camera math, and the offscreen GPU pipeline have automated checks; a runtime smoke check confirms the first DirectX 12 window frame. CI and an installer are not implemented yet.
+**Status:** the Cargo workspace and early M1 prototype are implemented. Builds, FFI, exact geometry, topological-edge extraction, camera math, and all three visual-style GPU pipelines have automated checks; a runtime smoke check confirms the first DirectX 12 window frame. CI and an installer are not implemented yet.
 
 ## Technology decisions
 
@@ -49,7 +49,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\arc.ps1 test
 
 Setup downloads official OCCT 7.9.3 binaries and only the required TBB/jemalloc content into `.tools`, verifies pinned SHA-256 values, and does not change global settings. `environment.ps1` finds MSVC through vswhere, adjusts PATH only for the current process, and accepts an explicit `OCCT_ROOT`. Replacing OCCT manually requires a compatible SDK layout and a complete verification run.
 
-The workspace separates `arc-geometry` (C++/OCCT FFI and exact shapes), `arc-scene` (CPU scene and picking), `arc-viewport` (camera, input profiles, wgpu renderer), and `arc-app` (egui host). The bridge catches C++ exceptions internally; Rust owns an opaque handle, while tessellation remains derived from the exact shape.
+The workspace separates `arc-geometry` (C++/OCCT FFI and exact shapes), `arc-scene` (CPU scene and picking), `arc-viewport` (camera, input profiles, wgpu renderer), and `arc-app` (egui host). The bridge catches C++ exceptions internally; Rust owns an opaque handle. Surface tessellation and sampled topological edge curves are separate derived display caches, so visual styles do not expose face-triangulation diagonals.
 
 The prototype runs from source and resolves DLLs from `.tools`; it is not a distributable package. REL-001 must place permitted DLLs and notices beside the application so end users do not need Rust or CAD SDK installations.
 
