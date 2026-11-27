@@ -1,5 +1,7 @@
 # Arc
 
+[GitHub: andyfiredurf/Arc](https://github.com/andyfiredurf/Arc)
+
 **RU:** Проект настольной среды для архитектурного и предметного проектирования: эскизы, точная B-rep/NURBS-геометрия, геометрические и аналитические узлы.
 
 **EN:** A planned desktop environment for architectural and object design: sketches, exact B-rep/NURBS geometry, and geometric and analytical nodes.

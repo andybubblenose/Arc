@@ -13,7 +13,7 @@ EN: Single requirements ledger. IDs are permanent; DONE requires verified result
 | ID | Этап / Stage | Статус / Status | Размер / Size | Задача и приёмка / Task and acceptance | Зависимости / Dependencies |
 |---|---|---|---|---|---|
 | PREP-001 | M0 | DONE | S | RU: AGENTS.md, двуязычные задачи и руководства, README, Apache-2.0, .gitignore; ссылки и соответствие требований проверены. EN: Instructions, bilingual tasks/guides, README, Apache-2.0, .gitignore; links and requirement coverage verified. | — |
-| PREP-002 | M0 | IN_PROGRESS | S | RU: Git main, коммит с подтверждённым авторством, публичный личный GitHub/Arc; URL проверен без входа, существующий репозиторий не перезаписан. EN: Git main, commit with verified authorship, public personal GitHub/Arc; URL verified without authentication, no existing repository overwritten. | PREP-001; вход / sign-in |
+| PREP-002 | M0 | DONE | S | RU: Git main, коммит с подтверждённым авторством, публичный личный GitHub/Arc; URL проверен без входа, существующий репозиторий не перезаписан. EN: Git main, commit with verified authorship, public personal GitHub/Arc; URL verified without authentication, no existing repository overwritten. | PREP-001; вход / sign-in |
 
 ## 3D-среда и камера / 3D environment and camera
 
@@ -97,3 +97,4 @@ RU: Записи добавляются после фактической про
 EN: Add entries after actual verification. Application functional tests are not possible yet: there is no application source code.
 
 - 2026-11-27 — PREP-001: RU: проверены 11 Markdown-файлов, локальные ссылки, блоки кода, 33 уникальных ID и четыре пары RU/EN; официальный текст Apache-2.0 загружен. Все 14 оставленных внешних ссылок ответили HTTP 200; недоступный архивный источник OCCT удалён. EN: Checked 11 Markdown files, local links, code fences, 33 unique IDs and four RU/EN pairs; downloaded the official Apache-2.0 text. All 14 retained external links returned HTTP 200; removed the unavailable archived OCCT source.
+- 2026-11-27 — PREP-002: RU: опубликован [andyfiredurf/Arc](https://github.com/andyfiredurf/Arc), ветка main. Анонимный GitHub API подтвердил публичность, Apache-2.0 и совпадение первого коммита 93f6e2e с локальным. Авторство подтверждённого аккаунта использует приватный noreply-адрес. EN: Published [andyfiredurf/Arc](https://github.com/andyfiredurf/Arc), branch main. Anonymous GitHub API confirmed public visibility, Apache-2.0 and the initial commit 93f6e2e matching local HEAD. Verified account authorship uses a private noreply address.
