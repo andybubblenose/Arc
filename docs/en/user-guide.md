@@ -1,0 +1,63 @@
+# User guide — behavior specification
+
+[Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
+
+**Status:** the application is not implemented. This document specifies agreed behavior for the first release, not available commands. Installation instructions and screenshots will follow a verified build.
+
+## Getting started
+
+A new project opens a perspective view of a white 0.5 × 0.5 × 0.5 m cube against a light-gray `#D9D9D9` background. The cube base lies on Z=0, centered at X=0, Y=0. The measurement unit is meters. Initial focal length is 35 mm with a virtual horizontal sensor width of 36 mm; the camera targets the cube center and frames the entire cube.
+
+## Camera
+
+The initial profile resembles SketchUp; complete behavioral parity is not promised.
+
+| Action | Control |
+|---|---|
+| Orbit | Hold the middle mouse button and drag |
+| Pan | Shift + middle button; alternatively middle + left |
+| Zoom | Scroll wheel, toward the pointer |
+| Fit All | Shift+Z |
+| Activate Orbit / Pan / Zoom tool | O / H / Z, then left-drag |
+| Change Focal Length | Camera's Focal Length field; Shift-drag while Zoom is active |
+| Cancel current action | Esc |
+
+Orbit preserves the Z vertical. At gesture start, the pivot is the selection center, otherwise the point under the pointer, otherwise the current camera target. Zoom over empty space uses the plane through the camera target. Navigation temporarily suspends Tape Measure, then resumes it with its first point preserved.
+
+Focal Length changes perspective without moving the camera; normal Zoom changes distance. The UI displays millimeters and horizontal Field of View. Focal length does not apply in Orthographic, where Zoom changes scale. Perspective, Orthographic, Top, Front, Right, and Iso views are provided. Fit All frames objects; in an empty scene it restores the initial view without creating a cube.
+
+## Visual styles and settings
+
+| Style | Result |
+|---|---|
+| Wireframe | All geometric edges, including occluded edges |
+| Hidden Line | Visible edges only, with unshaded occluding surfaces |
+| Shading | White surfaces with simple lighting; initial style |
+| Materials | Basic opaque object colors; textures and PBR later |
+
+CAD-face tessellation diagonals are hidden. An imported triangle mesh has source edges that may remain visible.
+
+Settings includes `Default Object Color` and `Default Background Color`, persisted across launches. Default object color applies to objects without an assigned material in Materials mode; changing it does not overwrite materials. Shading surfaces remain white. Background changes apply immediately in every style. Reset Defaults restores white and `#D9D9D9`.
+
+Drag the Ribbon by its handle to dock at the top, bottom, left, or right **inside the application window**. It becomes vertical on the left and right. Its position persists; commands that do not fit remain accessible through overflow.
+
+## Tape Measure
+
+1. Select `Tape Measure` in the Ribbon.
+2. Hover over a visible vertex; highlighting indicates the snap target.
+3. Click the first vertex, then the second. A segment and distance in meters appear.
+4. The result remains until the next measurement or Esc; it is a temporary measurement, not a saved annotation.
+
+Snapping uses CAD topological vertices and source mesh vertices, not intermediate render-tessellation points. The search radius is 10 logical pixels, accounting for DPI; choose the closest visible vertex in screen space, breaking ties by depth. Occluded vertices are also available in Wireframe. A click without a valid vertex does not confirm a point. Selecting the same vertex twice yields zero distance. Measurements account for Move/Rotate/Scale.
+
+## Models and files
+
+`Import` opens OBJ or GLB. Data is validated before changing the project. A placement preview appears on Z=0, preserving internal model offsets; left-click confirms the imported root object's origin position, and Esc cancels. Select, Move, Rotate, Scale, and Delete are available after import, including numeric input. Undo reverses the whole import.
+
+OBJ requires an explicit unit and up-axis choice, initially meters and Z. GLB uses meters; its Y-up coordinates are converted to the application's Z-up. Messages list unsupported data; a malformed file does not leave partially imported objects.
+
+`Export` offers a format and `Selection` or `All` scope; the default is the selection if present, otherwise the entire scene. CAD geometry is tessellated for OBJ/GLB using configurable accuracy. This does not preserve editable NURBS. Colors are supported within the stated minimum scope; textures and other unsupported properties are reported as losses. Overwriting an existing file requires confirmation.
+
+3DM, SKP, and IFC are not available yet. Unimplemented adapters must not appear as working format choices. See [TASKS.md](../../TASKS.md).
+
+`Save` / `Save As` stores a native project; `Open` restores it. OBJ/GLB exchange does not replace project saving. Closing a modified project offers Save / Discard / Cancel. `Undo` / `Redo` affects the document; camera navigation does not clutter the editing history.

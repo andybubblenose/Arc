@@ -1,0 +1,35 @@
+# Rust / native builds
+/target/
+/build/
+/out/
+CMakeFiles/
+CMakeCache.txt
+*.pdb
+*.ilk
+
+# Local tooling, credentials and downloaded SDKs
+/.tools/
+/.codex/
+/.agents/
+/.aws/
+/.vs/
+/.vscode/
+/.idea/
+/.env
+/.env.*
+!/.env.example
+/sdk/
+/vendor-local/
+*.pem
+*.key
+
+# Local documents and diagnostics
+/local-models/
+/logs/
+*.log
+*.tmp
+*.bak
+Thumbs.db
+.DS_Store
+
+# Cargo.lock must be committed once the application workspace exists.

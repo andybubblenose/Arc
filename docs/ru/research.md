@@ -1,0 +1,36 @@
+# Технологии и управление: исследование
+
+[English](../en/research.md) · [Главная](../../README.md)
+
+Дата исследования: 2026-11-27. Это документ выбора направления; версии SDK, условия доступа и лицензии повторно проверяются при интеграции.
+
+## Навигация в Windows
+
+MMB — средняя кнопка, RMB — правая. Таблица описывает базовое управление; настройки, проекция и контекст приложения могут менять поведение.
+
+| Программа | Orbit | Pan | Zoom и особенности |
+|---|---|---|---|
+| [SketchUp](https://help.sketchup.com/en/sketchup/viewing-model) | MMB, O | Shift во время Orbit; MMB+LMB; H | Колесо к указателю; Z drag — из центра; Shift+Z — Extents; Shift+Zoom drag меняет FOV, доступен ввод градусов/мм |
+| [Revit](https://help.autodesk.com/cloudhelp/2026/ENU/RevitLT-DocumentPresent/files/GUID-A3F4A7B5-225F-46D2-99D3-4C9771282DCA.htm) | Shift+MMB в 3D | MMB | Колесо к указателю; вращение вокруг выделения, иначе вокруг геометрии модели |
+| [Blender](https://docs.blender.org/manual/en/5.0/editors/3dview/navigate/navigation.html) | MMB | Shift+MMB | Колесо/Ctrl+MMB; точка интереса, опции turntable/trackball; профиль нельзя свести только к перестановке кнопок |
+| [Rhino](https://docs.mcneel.com/rhino/6/usersguide/en-us/html/ch-04_navigatingviewports.htm) | RMB в перспективе | Shift+RMB в перспективе, RMB в parallel | Колесо или Ctrl+RMB; особенности параллельной проекции учитывать отдельно |
+
+Архивный источник Rhino может перемещаться; актуальная точка входа — [Rhino 8 Pan](https://docs.mcneel.com/rhino/8/help/en-us/commands/pan.htm). Для разработки профиля сверять текущую Windows-версию. Arc начинает с документированного SketchUp-подобного поведения, а не заявляет полную совместимость с каждой программой.
+
+## Геометрия и интерфейс
+
+- [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT): B-rep, NURBS, тесселяция и геометрические алгоритмы. Выбор Arc: основное ядро через C++-границу; проверка конкретного релиза обязательна.
+- [Truck](https://github.com/ricosjp/truck): Rust CAD kernel, кандидат для сравнения. Наш выбор OCCT обусловлен задачами точного CAD и дальнейших интеграций; это архитектурное решение, а не результат сравнительного benchmark.
+- [wgpu](https://github.com/gfx-rs/wgpu): графический API, не CAD-движок. [egui](https://github.com/emilk/egui): UI на Rust; готовый специализированный архитектурный Ribbon не предполагается.
+
+## Форматы
+
+- [openNURBS](https://developer.rhino3d.com/guides/opennurbs/what-is-opennurbs/) читает/пишет 3DM. В официальных ограничениях перечислены отсутствующие пересечения, meshing, boolean и другие операции. Нельзя использовать его как замену OCCT.
+- [SketchUp SDK](https://extensions.sketchup.com/sketchup-sdk): на момент исследования публичная загрузка недоступна, предлагается запросить доступ. [C API](https://extensions.sketchup.com/developers/sketchup_c_api/sketchup/index.html) требует поставки соответствующих DLL на Windows. Наличие документации не означает разрешения на распространение SDK.
+- [IfcOpenShell geometry processing](https://docs.ifcopenshell.org/ifcopenshell-python/geometry_processing.html): готовая обработка IFC-геометрии; BIM-семантика и корректный экспорт требуют отдельной модели данных Arc.
+- [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html): система координат правая, Y-up, линейные размеры в метрах. Arc должен явно преобразовывать оси при GLB-обмене.
+- OBJ и GLB на M1 — обмен полигональными данными. Возможности, ограничения и потери должны проверяться fixtures, а не определяться одним расширением файла.
+
+## Рациональные границы
+
+Не разрабатывать своё CAD-ядро, не объединять точную геометрию с render mesh, не обещать полноценный IFC round trip без BIM-модели. Не включать фотореализм и внешний plugin runtime в первый этап. Начать с проверяемого цикла: открыть сцену → разместить модель → измерить → сохранить → открыть снова. Для будущих эскизов/узлов сохранить общие команды и геометрические сервисы; поведение и solver выбрать после согласования сценариев.

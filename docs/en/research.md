@@ -1,0 +1,36 @@
+# Technology and navigation research
+
+[Русский](../ru/research.md) · [Home](../../README.md)
+
+Research date: 2026-11-27. This records direction selection; SDK versions, access terms, and licenses must be rechecked during integration.
+
+## Windows navigation
+
+MMB = middle mouse button, RMB = right mouse button. The table covers basic controls; settings, projection and application context can change behavior.
+
+| Application | Orbit | Pan | Zoom and behavior |
+|---|---|---|---|
+| [SketchUp](https://help.sketchup.com/en/sketchup/viewing-model) | MMB, O | Shift during Orbit; MMB+LMB; H | Wheel toward pointer; Z drag from center; Shift+Z Extents; Shift+Zoom drag changes FOV; degree/mm entry |
+| [Revit](https://help.autodesk.com/cloudhelp/2026/ENU/RevitLT-DocumentPresent/files/GUID-A3F4A7B5-225F-46D2-99D3-4C9771282DCA.htm) | Shift+MMB in 3D | MMB | Wheel toward pointer; orbit around selection, otherwise model geometry |
+| [Blender](https://docs.blender.org/manual/en/5.0/editors/3dview/navigate/navigation.html) | MMB | Shift+MMB | Wheel/Ctrl+MMB; point of interest, turntable/trackball options; profiles require more than button remapping |
+| [Rhino](https://docs.mcneel.com/rhino/6/usersguide/en-us/html/ch-04_navigatingviewports.htm) | RMB in perspective | Shift+RMB in perspective, RMB in parallel | Wheel or Ctrl+RMB; handle parallel-projection behavior separately |
+
+The archived Rhino source may move; the current entry point is [Rhino 8 Pan](https://docs.mcneel.com/rhino/8/help/en-us/commands/pan.htm). Verify the current Windows version before implementing its profile. Arc starts with documented SketchUp-like behavior, without claiming full compatibility with every application.
+
+## Geometry and UI
+
+- [Open CASCADE](https://github.com/Open-Cascade-SAS/OCCT): B-rep, NURBS, tessellation and geometry algorithms. Arc selects it as the primary kernel behind a C++ boundary; a specific release must be validated.
+- [Truck](https://github.com/ricosjp/truck): a Rust CAD kernel considered as an alternative. Our OCCT choice follows exact-CAD and future integration needs; it is an architectural decision, not a comparative benchmark result.
+- [wgpu](https://github.com/gfx-rs/wgpu): a graphics API, not a CAD engine. [egui](https://github.com/emilk/egui): Rust UI; an existing specialized architectural Ribbon is not assumed.
+
+## Formats
+
+- [openNURBS](https://developer.rhino3d.com/guides/opennurbs/what-is-opennurbs/) reads/writes 3DM. Official limitations include missing intersections, meshing, booleans and other operations. It cannot replace OCCT.
+- [SketchUp SDK](https://extensions.sketchup.com/sketchup-sdk): public download was unavailable at research time; access must be requested. The [C API](https://extensions.sketchup.com/developers/sketchup_c_api/sketchup/index.html) requires relevant DLLs on Windows. Published documentation does not imply SDK redistribution permission.
+- [IfcOpenShell geometry processing](https://docs.ifcopenshell.org/ifcopenshell-python/geometry_processing.html): existing IFC geometry processing; BIM semantics and correct export require a separate Arc data model.
+- [glTF 2.0](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html): right-handed coordinates, Y-up, linear distances in meters. Arc must explicitly convert axes during GLB exchange.
+- OBJ and GLB in M1 exchange polygonal data. Fixtures must verify capabilities, limitations and losses rather than relying on a file extension alone.
+
+## Practical boundaries
+
+Do not build a CAD kernel, merge exact geometry with render meshes, or promise full IFC round trips without a BIM model. Keep photorealism and an external plugin runtime outside M1. Begin with a verifiable loop: open a scene → place a model → measure → save → reopen. Preserve shared commands and geometry services for future sketches/nodes; choose their behavior and solver after agreeing on use cases.
