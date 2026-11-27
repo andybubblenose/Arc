@@ -2,7 +2,11 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** the application is not implemented. This document specifies agreed behavior for the first release, not available commands. Installation instructions and screenshots will follow a verified build.
+**Status:** an early ENV-001 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Shading, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. Ribbon, Tape Measure, model placement, settings, file operations, and the other styles below still describe agreed future behavior.
+
+## Running the prototype
+
+After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, focal length, projection, grid, and a `Cube · 0.5 m` / `NURBS surface` selector.
 
 ## Getting started
 
@@ -30,10 +34,10 @@ Focal Length changes perspective without moving the camera; normal Zoom changes 
 
 | Style | Result |
 |---|---|
-| Wireframe | All geometric edges, including occluded edges |
-| Hidden Line | Visible edges only, with unshaded occluding surfaces |
-| Shading | White surfaces with simple lighting; initial style |
-| Materials | Basic opaque object colors; textures and PBR later |
+| Wireframe | Planned: all geometric edges, including occluded edges |
+| Hidden Line | Planned: visible edges only, with unshaded occluding surfaces |
+| Shading | Implemented: white surfaces with simple lighting; initial style |
+| Materials | Planned: basic opaque object colors; textures and PBR later |
 
 CAD-face tessellation diagonals are hidden. An imported triangle mesh has source edges that may remain visible.
 

@@ -1,0 +1,16 @@
+[package]
+name = "arc-viewport"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arc-scene = { path = "../arc-scene" }
+glam.workspace = true
+eframe.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+
+[dev-dependencies]
+pollster.workspace = true

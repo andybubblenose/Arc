@@ -2,7 +2,7 @@
 
 [Русский](../ru/developer-guide.md) · [Home](../../README.md) · [Instructions](../../AGENTS.md)
 
-**Status:** specification and roadmap. There is no application source, Cargo workspace, CI, or executable test suite yet.
+**Status:** the Cargo workspace and ENV-001 prototype are implemented. Builds, FFI, exact geometry, camera math, and the offscreen GPU pipeline have automated checks; a runtime smoke check confirms the first DirectX 12 window frame. CI and an installer are not implemented yet.
 
 ## Technology decisions
 
@@ -15,7 +15,7 @@
 | 3DM | openNURBS, later | Geometry exchange without an installed Rhino dependency; not a complete modeling kernel |
 | IFC | IfcOpenShell, later | Existing IFC reading and geometry processing; needs alignment with document geometry and BIM structure |
 
-This is the selected baseline to validate in ENV-001, not a set of integrated dependencies. Truck was considered as a Rust CAD kernel; it is not selected as the primary kernel without verifying required operation coverage. See [research](research.md) for sources and limitations.
+The ENV-001 baseline is integrated and pinned: Rust 1.100.0 MSVC, OCCT 7.9.3, eframe/egui 0.33.3, and wgpu 27.0.1 with DirectX 12. Truck was considered as a Rust CAD kernel; it is not selected as the primary kernel without verifying required operation coverage. See [research](research.md) for sources and limitations and [THIRD_PARTY.md](../../THIRD_PARTY.md) for licenses.
 
 ## Modules and data
 
@@ -39,13 +39,19 @@ Focal length uses a horizontal 36 mm sensor: `horizontal_fov = 2 * atan(36 / (2 
 
 ## Initial implementation and builds
 
-1. Check Windows x64, Rust stable MSVC, MSVC C++ Build Tools/Windows SDK, and CMake. A rustup installation outside PATH is not necessarily missing; inspect its toolchain first.
-2. Create a Cargo workspace separating document, geometry adapter, viewport, and application. Pin the toolchain, Cargo.lock, OCCT release, and reproducible OCCT build procedure.
-3. Use a narrow C ABI from C++: opaque handles, explicit destruction and checked errors; no C++ exceptions across the ABI. Validate geometry cleanup and invalid arguments.
-4. Obtain an OCCT cube, vertices and tessellation; test a separate NURBS surface. Display an egui/wgpu window with the cube and camera. This resolves technical risk before expanding UI work.
-5. Add build/run commands and environment variables here only after a successful clean build. Do not present placeholder commands as working instructions.
+Windows x64, rustup, MSVC C++ Build Tools, and the Windows 11 SDK are required. CMake 4.4.2 was checked in the development environment and will support later native dependencies; the current narrow OCCT adapter is compiled by the `cc` crate. Run from the project root:
 
-Ship the application with required redistributable DLLs; users should not need Rust or CAD SDK installations. Select and pin exact versions during ENV-001 rather than following latest automatically.
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\setup.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\arc.ps1 test
+.\run-arc.cmd
+```
+
+Setup downloads official OCCT 7.9.3 binaries and only the required TBB/jemalloc content into `.tools`, verifies pinned SHA-256 values, and does not change global settings. `environment.ps1` finds MSVC through vswhere, adjusts PATH only for the current process, and accepts an explicit `OCCT_ROOT`. Replacing OCCT manually requires a compatible SDK layout and a complete verification run.
+
+The workspace separates `arc-geometry` (C++/OCCT FFI and exact shapes), `arc-scene` (CPU scene and picking), `arc-viewport` (camera, input profiles, wgpu renderer), and `arc-app` (egui host). The bridge catches C++ exceptions internally; Rust owns an opaque handle, while tessellation remains derived from the exact shape.
+
+The prototype runs from source and resolves DLLs from `.tools`; it is not a distributable package. REL-001 must place permitted DLLs and notices beside the application so end users do not need Rust or CAD SDK installations.
 
 ## Document and errors
 
@@ -60,7 +66,7 @@ OBJ/GLB exporters account for world transforms and explicitly convert axes/units
 - CPU: 0.5 m cube edge, √0.75 m diagonal, zero measurement, rotation/translation/nonuniform scale, snapping and tolerances.
 - Integration: import → placement → Undo/Redo, OBJ/GLB scale/axis/color round trips, invalid files without scene changes, Save/Open and save failures.
 - UI: camera gestures, cancellation and focus loss, navigation between measurement clicks, styles, all four Ribbon positions, resize/DPI and persisted settings.
-- After code exists: `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`; Windows CI receives the same dependencies as local builds.
+- Implemented checks: `scripts/arc.ps1 fmt`, `clippy`, `test`, and `build`. Tests cover exact cube topology/volume, invalid FFI inputs, a rational NURBS surface, picking, camera math, input mappings, and offscreen cube/NURBS rendering through DirectX 12. Windows CI must receive the same dependencies as local builds.
 - Release: fixed performance fixture with GPU/CPU details, clean-Windows smoke test, dependency/DLL notices and working guides in both languages.
 
 Never invent test results. At the documentation stage, check links, task structure, language equivalence, and absence of false claims about implemented features.

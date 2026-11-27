@@ -2,8 +2,8 @@
 
 ## Продукт / Product
 
-- RU: Arc — настольная среда архитектурного и предметного проектирования на основе эскизов, точной B-rep/NURBS-геометрии и будущих геометрических и аналитических узлов. Первая платформа — Windows x64. Сейчас репозиторий содержит спецификацию, а не приложение.
-- EN: Arc is a desktop environment for architectural and object design using sketches, exact B-rep/NURBS geometry, and future geometric and analytical nodes. Windows x64 is the first platform. The repository currently contains a specification, not an application.
+- RU: Arc — настольная среда архитектурного и предметного проектирования на основе эскизов, точной B-rep/NURBS-геометрии и будущих геометрических и аналитических узлов. Первая платформа — Windows x64. В репозитории есть ранний запускаемый прототип ENV-001; остальные функции определены спецификацией и задачами.
+- EN: Arc is a desktop environment for architectural and object design using sketches, exact B-rep/NURBS geometry, and future geometric and analytical nodes. Windows x64 is the first platform. The repository contains an early runnable ENV-001 prototype; remaining capabilities are specified in the documentation and tasks.
 - RU: Ближайший этап реализации: 3D-среда, камера, размещение моделей, визуальные стили, API инструментов, рулетка и обмен OBJ/GLB. Не подменять этот этап разработкой полноценного BIM-комплекса или аналога Grasshopper.
 - EN: The next implementation milestone covers a 3D viewport, camera, model placement, visual styles, tool API, tape measure, and OBJ/GLB exchange. Do not expand it into a complete BIM suite or Grasshopper equivalent.
 
@@ -44,8 +44,8 @@
 
 - RU: Проверять измерения и преобразования независимо от рендера, повторный импорт масштаба/осей, Save/Open, Undo/Redo, отмену инструментов и ошибки файлов. Проверки выбирать по риску изменения; документацию проверять на ссылки и согласованность, не создавать фиктивные тесты.
 - EN: Test measurements and transforms independently of rendering, scale/axis round trips, Save/Open, Undo/Redo, tool cancellation, and file errors. Match checks to change risk; validate documentation links and consistency rather than inventing tests.
-- RU: Когда появится Cargo workspace: cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace. Требования к OCCT и переменным сборки описать до включения этих команд в CI. Сейчас Cargo-проекта нет.
-- EN: Once a Cargo workspace exists: cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace. Document OCCT and build environment requirements before enabling these commands in CI. No Cargo project exists yet.
+- RU: Для Cargo workspace выполнять через `scripts/arc.ps1`: `fmt`, `clippy`, `test`, `build`. Эквивалентные команды — cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace и cargo build --workspace. Скрипт подготавливает локальные пути MSVC/OCCT/TBB/jemalloc без изменения глобального PATH.
+- EN: For the Cargo workspace, run `fmt`, `clippy`, `test`, and `build` through `scripts/arc.ps1`. Equivalent commands are cargo fmt --check, cargo clippy --workspace --all-targets -- -D warnings, cargo test --workspace, and cargo build --workspace. The script sets process-local MSVC/OCCT/TBB/jemalloc paths without changing global PATH.
 - RU: После изменения функции обновлять обе версии руководства и TASKS.md. В отчёте указывать результат, выполненные проверки и оставшиеся ограничения. Не описывать запланированное как работающее.
 - EN: Update both guide languages and TASKS.md after behavior changes. Report outcomes, checks performed, and remaining limits. Do not present planned features as implemented.
 - RU: Лицензия собственного кода — Apache-2.0; сторонние зависимости сохраняют свои условия. Проверять лицензии и распространение SDK/DLL до включения в поставку. Не коммитить ключи, токены, локальные настройки, чужие закрытые модели и бинарные SDK.

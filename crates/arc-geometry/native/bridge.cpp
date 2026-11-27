@@ -1,0 +1,119 @@
+#include <BRepBuilderAPI_MakeFace.hxx>
+#include <BRepCheck_Analyzer.hxx>
+#include <BRepMesh_IncrementalMesh.hxx>
+#include <BRepPrimAPI_MakeBox.hxx>
+#include <BRepGProp.hxx>
+#include <BRep_Tool.hxx>
+#include <GProp_GProps.hxx>
+#include <Geom_BSplineSurface.hxx>
+#include <Poly_Triangulation.hxx>
+#include <Standard_Failure.hxx>
+#include <Standard_Version.hxx>
+#include <TColStd_Array1OfInteger.hxx>
+#include <TColStd_Array1OfReal.hxx>
+#include <TColStd_Array2OfReal.hxx>
+#include <TColgp_Array2OfPnt.hxx>
+#include <TopExp.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopTools_IndexedMapOfShape.hxx>
+#include <TopoDS.hxx>
+#include <TopoDS_Shape.hxx>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <memory>
+#include <stdexcept>
+#include <vector>
+
+struct ArcPoint { double x, y, z; };
+struct ArcShape {
+    TopoDS_Shape shape; // Authoritative exact OCCT shape, retained for the handle lifetime.
+    std::vector<ArcPoint> triangles;
+    std::vector<ArcPoint> vertices;
+};
+static thread_local char last_error[1024] = {};
+static void error(const char* message) noexcept {
+    std::snprintf(last_error, sizeof(last_error), "%s", message ? message : "Unknown geometry error");
+}
+static ArcPoint point(const gp_Pnt& p) { return {p.X(), p.Y(), p.Z()}; }
+
+static ArcShape* finish(TopoDS_Shape shape) {
+    if (!BRepCheck_Analyzer(shape).IsValid()) throw std::runtime_error("OCCT produced an invalid shape");
+    auto result = std::make_unique<ArcShape>();
+    result->shape = std::move(shape);
+    BRepMesh_IncrementalMesh mesh(result->shape, 0.001, false, 0.15, false);
+    if (!mesh.IsDone()) throw std::runtime_error("OCCT tessellation failed");
+    for (TopExp_Explorer it(result->shape, TopAbs_FACE); it.More(); it.Next()) {
+        const auto face = TopoDS::Face(it.Current());
+        TopLoc_Location location;
+        const auto triangulation = BRep_Tool::Triangulation(face, location);
+        if (triangulation.IsNull()) throw std::runtime_error("Missing face triangulation");
+        for (int i = 1; i <= triangulation->NbTriangles(); ++i) {
+            int a, b, c;
+            triangulation->Triangle(i).Get(a, b, c);
+            if (face.Orientation() == TopAbs_REVERSED) std::swap(b, c);
+            for (int index : {a, b, c})
+                result->triangles.push_back(point(triangulation->Node(index).Transformed(location.Transformation())));
+        }
+    }
+    TopTools_IndexedMapOfShape vertices;
+    TopExp::MapShapes(result->shape, TopAbs_VERTEX, vertices);
+    for (int i = 1; i <= vertices.Extent(); ++i)
+        result->vertices.push_back(point(BRep_Tool::Pnt(TopoDS::Vertex(vertices(i)))));
+    if (result->triangles.empty()) throw std::runtime_error("Empty tessellation");
+    return result.release();
+}
+
+// Every throwing operation is contained here. Null indicates an error readable on this thread.
+template <typename F> static ArcShape* guarded(F create) noexcept {
+    last_error[0] = '\0';
+    try { return create(); }
+    catch (const Standard_Failure& e) { error(e.GetMessageString()); }
+    catch (const std::exception& e) { error(e.what()); }
+    catch (...) { error("Unknown C++ exception"); }
+    return nullptr;
+}
+
+extern "C" {
+const char* arc_occt_version() noexcept { return OCC_VERSION_COMPLETE; }
+const char* arc_last_error() noexcept { return last_error; }
+
+ArcShape* arc_make_box(double side) noexcept {
+    return guarded([&]() {
+        if (!std::isfinite(side) || side < 1e-6 || side > 1e6)
+            throw std::invalid_argument("Box side must be finite and within 1e-6..1e6 meters");
+        return finish(BRepPrimAPI_MakeBox(gp_Pnt(-side / 2, -side / 2, 0), side, side, side).Shape());
+    });
+}
+
+ArcShape* arc_make_nurbs_patch() noexcept {
+    return guarded([]() {
+        // A genuinely rational biquadratic surface (non-unit center weight).
+        TColgp_Array2OfPnt poles(1, 3, 1, 3);
+        TColStd_Array2OfReal weights(1, 3, 1, 3);
+        for (int u = 1; u <= 3; ++u) for (int v = 1; v <= 3; ++v) {
+            const bool center = u == 2 && v == 2;
+            poles.SetValue(u, v, gp_Pnt((u - 2) * 0.25, (v - 2) * 0.25, center ? 0.4 : 0.0));
+            weights.SetValue(u, v, center ? 2.0 : 1.0);
+        }
+        TColStd_Array1OfReal knots(1, 2); knots(1) = 0.0; knots(2) = 1.0;
+        TColStd_Array1OfInteger multiplicities(1, 2); multiplicities(1) = 3; multiplicities(2) = 3;
+        Handle(Geom_BSplineSurface) surface = new Geom_BSplineSurface(
+            poles, weights, knots, knots, multiplicities, multiplicities, 2, 2);
+        if (!surface->IsURational() && !surface->IsVRational()) throw std::runtime_error("Expected rational NURBS");
+        return finish(BRepBuilderAPI_MakeFace(surface, 1e-7).Face());
+    });
+}
+
+void arc_shape_free(ArcShape* shape) noexcept { delete shape; }
+std::size_t arc_triangle_point_count(const ArcShape* shape) noexcept { return shape->triangles.size(); }
+const ArcPoint* arc_triangle_points(const ArcShape* shape) noexcept { return shape->triangles.data(); }
+std::size_t arc_vertex_count(const ArcShape* shape) noexcept { return shape->vertices.size(); }
+const ArcPoint* arc_vertices(const ArcShape* shape) noexcept { return shape->vertices.data(); }
+double arc_volume(const ArcShape* shape) noexcept {
+    try { GProp_GProps props; BRepGProp::VolumeProperties(shape->shape, props); return props.Mass(); }
+    catch (const Standard_Failure& e) { error(e.GetMessageString()); }
+    catch (...) { error("Volume calculation failed"); }
+    return NAN;
+}
+}
