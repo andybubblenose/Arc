@@ -1,6 +1,6 @@
 use arc_scene::Scene;
 use arc_viewport::{
-    camera::Camera,
+    camera::{Camera, StandardView},
     navigation::{Buttons, CameraAction, NavigationTool, SketchUpProfile},
     renderer::{ViewportRenderer, VisualStyle},
 };
@@ -70,6 +70,13 @@ impl ArcApp {
     }
     fn fit(&mut self) {
         self.camera.fit(
+            self.scene.bounds,
+            self.viewport_size.x / self.viewport_size.y,
+        );
+    }
+    fn standard_view(&mut self, view: StandardView) {
+        self.camera.set_standard_view(
+            view,
             self.scene.bounds,
             self.viewport_size.x / self.viewport_size.y,
         );
@@ -238,6 +245,18 @@ impl eframe::App for ArcApp {
                 if ui.button("Fit All").on_hover_text("Shift+Z").clicked() {
                     self.fit();
                 }
+                let mut requested_view = None;
+                ui.menu_button("Views", |ui| {
+                    for view in StandardView::ALL {
+                        if ui.button(view.label()).clicked() {
+                            requested_view = Some(view);
+                            ui.close();
+                        }
+                    }
+                });
+                if let Some(view) = requested_view {
+                    self.standard_view(view);
+                }
                 ui.separator();
                 ui.add_enabled_ui(!self.camera.orthographic, |ui| {
                     ui.label("Focal Length");
@@ -356,6 +375,7 @@ impl eframe::App for ArcApp {
                     ui.label("Zoom: scroll wheel toward pointer");
                     ui.label("O / H / Z: activate a navigation tool");
                     ui.label("Shift + Z: frame the complete model");
+                    ui.label("Views: Top / Front / Right / Iso");
                     ui.label("Zoom tool + Shift-drag: change focal length");
                     ui.label("Esc: cancel gesture and leave active tool");
                     ui.separator();

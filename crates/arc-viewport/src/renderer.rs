@@ -16,8 +16,21 @@ struct Vertex {
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
+struct EdgeVertex {
+    start: [f32; 3],
+    end: [f32; 3],
+    endpoint: f32,
+    side: f32,
+    color: [f32; 3],
+    _padding: f32,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniforms {
     view_projection: [[f32; 4]; 4],
+    viewport_size: [f32; 2],
+    edge_width_pixels: f32,
+    edge_depth_bias: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -44,7 +57,8 @@ pub struct ViewportRenderer {
     shading_pipeline: wgpu::RenderPipeline,
     hidden_line_surface_pipeline: wgpu::RenderPipeline,
     visible_line_pipeline: wgpu::RenderPipeline,
-    wire_line_pipeline: wgpu::RenderPipeline,
+    visible_edge_pipeline: wgpu::RenderPipeline,
+    wire_edge_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
     vertices: wgpu::Buffer,
@@ -133,7 +147,7 @@ impl ViewportRenderer {
             Default::default(),
         );
         let visible_line_pipeline = make_pipeline(
-            "Visible geometry and grid lines",
+            "Visible grid lines",
             wgpu::PrimitiveTopology::LineList,
             "fs_line",
             false,
@@ -144,13 +158,60 @@ impl ViewportRenderer {
                 clamp: 0.0,
             },
         );
-        let wire_line_pipeline = make_pipeline(
-            "Unoccluded wireframe lines",
-            wgpu::PrimitiveTopology::LineList,
-            "fs_line",
-            false,
+        let make_edge_pipeline = |label, depth_compare| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_edge"),
+                    compilation_options: Default::default(),
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<EdgeVertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &wgpu::vertex_attr_array![
+                            0 => Float32x3,
+                            1 => Float32x3,
+                            2 => Float32,
+                            3 => Float32,
+                            4 => Float32x3
+                        ],
+                    }],
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_line"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        blend: None,
+                        write_mask: wgpu::ColorWrites::ALL,
+                    })],
+                }),
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleList,
+                    cull_mode: None,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: false,
+                    depth_compare,
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview: None,
+                cache: None,
+            })
+        };
+        let visible_edge_pipeline = make_edge_pipeline(
+            "Depth-tested constant-width edges",
+            wgpu::CompareFunction::LessEqual,
+        );
+        let wire_edge_pipeline = make_edge_pipeline(
+            "Unoccluded constant-width edges",
             wgpu::CompareFunction::Always,
-            Default::default(),
         );
         let (vertices, vertex_count) = Self::mesh_buffer(device, scene);
         let (edges, edge_count) = Self::edge_buffer(device, scene);
@@ -191,7 +252,8 @@ impl ViewportRenderer {
             shading_pipeline,
             hidden_line_surface_pipeline,
             visible_line_pipeline,
-            wire_line_pipeline,
+            visible_edge_pipeline,
+            wire_edge_pipeline,
             uniform,
             bind_group,
             vertices,
@@ -237,11 +299,28 @@ impl ViewportRenderer {
     fn edge_buffer(device: &wgpu::Device, scene: &Scene) -> (wgpu::Buffer, u32) {
         let vertices: Vec<_> = scene
             .edge_lines
+            .as_chunks::<2>()
+            .0
             .iter()
-            .map(|point| Vertex {
-                position: point.as_vec3().to_array(),
-                normal: [0.0; 3],
-                color: [0.12; 3],
+            .flat_map(|segment| {
+                let start = segment[0].as_vec3().to_array();
+                let end = segment[1].as_vec3().to_array();
+                let vertex = |endpoint, side| EdgeVertex {
+                    start,
+                    end,
+                    endpoint,
+                    side,
+                    color: [0.12; 3],
+                    _padding: 0.0,
+                };
+                [
+                    vertex(0.0, -1.0),
+                    vertex(0.0, 1.0),
+                    vertex(1.0, 1.0),
+                    vertex(0.0, -1.0),
+                    vertex(1.0, 1.0),
+                    vertex(1.0, -1.0),
+                ]
             })
             .collect();
         (
@@ -315,6 +394,11 @@ impl ViewportRenderer {
                 .matrix(size[0] as f64 / size[1] as f64, scene.bounds)
                 .as_mat4()
                 .to_cols_array_2d(),
+            viewport_size: [size[0] as f32, size[1] as f32],
+            edge_width_pixels: 1.5,
+            // Moves the overlay slightly toward the camera after projection. This avoids
+            // coplanar depth disagreement without making genuinely occluded edges visible.
+            edge_depth_bias: 1e-5,
         };
         self.state
             .queue
@@ -373,8 +457,8 @@ impl ViewportRenderer {
                 pass.draw(0..self.grid_count, 0..1);
             }
             pass.set_pipeline(match style {
-                VisualStyle::Wireframe => &self.wire_line_pipeline,
-                VisualStyle::HiddenLine | VisualStyle::Shading => &self.visible_line_pipeline,
+                VisualStyle::Wireframe => &self.wire_edge_pipeline,
+                VisualStyle::HiddenLine | VisualStyle::Shading => &self.visible_edge_pipeline,
             });
             pass.set_vertex_buffer(0, self.edges.slice(..));
             pass.draw(0..self.edge_count, 0..1);
@@ -420,6 +504,7 @@ mod tests {
         };
         let cube = Scene::cube().unwrap();
         let mut viewport = ViewportRenderer::new(state, &cube);
+        assert_eq!(viewport.edge_count, 12 * 6);
         let mut camera = Camera::default();
         camera.fit(cube.bounds, 1.0);
         for style in VisualStyle::ALL {

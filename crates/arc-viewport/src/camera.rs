@@ -1,6 +1,42 @@
 use arc_scene::Bounds;
 use glam::{DMat4, DQuat, DVec2, DVec3};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StandardView {
+    Top,
+    Front,
+    Right,
+    Iso,
+}
+impl StandardView {
+    pub const ALL: [Self; 4] = [Self::Top, Self::Front, Self::Right, Self::Iso];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Top => "Top",
+            Self::Front => "Front",
+            Self::Right => "Right",
+            Self::Iso => "Iso",
+        }
+    }
+
+    fn eye_direction(self) -> DVec3 {
+        match self {
+            Self::Top => DVec3::Z,
+            Self::Front => -DVec3::Y,
+            Self::Right => DVec3::X,
+            Self::Iso => DVec3::new(1.0, -1.0, 1.0).normalize(),
+        }
+    }
+
+    fn up(self) -> DVec3 {
+        match self {
+            Self::Top => DVec3::Y,
+            Self::Front | Self::Right | Self::Iso => DVec3::Z,
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Camera {
     pub eye: DVec3,
@@ -9,6 +45,7 @@ pub struct Camera {
     pub orthographic: bool,
     pub ortho_height: f64,
     orbit_pivot: DVec3,
+    view_up: DVec3,
 }
 impl Default for Camera {
     fn default() -> Self {
@@ -19,6 +56,7 @@ impl Default for Camera {
             orthographic: false,
             ortho_height: 1.5,
             orbit_pivot: DVec3::ZERO,
+            view_up: DVec3::Z,
         }
     }
 }
@@ -27,7 +65,10 @@ impl Camera {
         (self.target - self.eye).normalize()
     }
     pub fn right(&self) -> DVec3 {
-        self.forward().cross(DVec3::Z).normalize()
+        self.forward()
+            .cross(self.view_up)
+            .try_normalize()
+            .unwrap_or_else(|| self.forward().cross(DVec3::Y).normalize_or(DVec3::X))
     }
     pub fn up(&self) -> DVec3 {
         self.right().cross(self.forward()).normalize()
@@ -53,6 +94,21 @@ impl Camera {
         self.orbit_pivot = self.target;
         self.ortho_height = radius * 2.5 / aspect.clamp(0.01, 1.0);
     }
+    pub fn fit_optional(&mut self, bounds: Option<Bounds>, aspect: f64) {
+        if let Some(bounds) = bounds {
+            self.fit(bounds, aspect);
+        } else {
+            *self = Self::default();
+        }
+    }
+    pub fn set_standard_view(&mut self, view: StandardView, bounds: Bounds, aspect: f64) {
+        let center = bounds.center();
+        self.target = center;
+        self.eye = center + view.eye_direction();
+        self.view_up = view.up();
+        self.orbit_pivot = center;
+        self.fit(bounds, aspect);
+    }
     pub fn begin_orbit(&mut self, pivot: DVec3) {
         self.orbit_pivot = pivot;
     }
@@ -64,6 +120,9 @@ impl Camera {
         let rotation = yaw * pitch_rotation;
         self.eye = self.orbit_pivot + rotation * (self.eye - self.orbit_pivot);
         self.target = self.orbit_pivot + rotation * (self.target - self.orbit_pivot);
+        if self.forward().cross(DVec3::Z).length_squared() > 1e-10 {
+            self.view_up = DVec3::Z;
+        }
     }
     pub fn pan(&mut self, delta: DVec2, viewport: DVec2) {
         let height = if self.orthographic {
@@ -109,7 +168,7 @@ impl Camera {
         } else {
             DMat4::perspective_rh(self.vertical_fov(aspect), aspect, near, far)
         };
-        projection * DMat4::look_at_rh(self.eye, self.target, DVec3::Z)
+        projection * DMat4::look_at_rh(self.eye, self.target, self.up())
     }
     /// Pointer coordinates and viewport size are both in logical pixels, origin at top left.
     pub fn ray(&self, pointer: DVec2, viewport: DVec2, bounds: Bounds) -> (DVec3, DVec3) {
@@ -214,5 +273,41 @@ mod tests {
         assert!(c.matrix(1.0, bounds()).is_finite());
         let (o, d) = c.ray(DVec2::splat(300.0), DVec2::splat(600.0), bounds());
         assert!(o.is_finite() && d.is_finite());
+    }
+    #[test]
+    fn standard_views_frame_the_model_and_keep_projection_mode() {
+        for orthographic in [false, true] {
+            for view in StandardView::ALL {
+                let mut c = Camera {
+                    orthographic,
+                    ..Default::default()
+                };
+                c.set_standard_view(view, bounds(), 1.6);
+                assert_eq!(c.orthographic, orthographic);
+                assert!(c.matrix(1.6, bounds()).is_finite(), "{view:?}");
+                assert!(c.right().is_finite() && c.up().is_finite(), "{view:?}");
+                assert!(c.target.distance(bounds().center()) < 1e-12);
+            }
+        }
+    }
+    #[test]
+    fn fit_handles_empty_and_distant_scenes() {
+        let mut c = Camera::default();
+        c.zoom(500.0, c.target);
+        c.fit_optional(None, 1.0);
+        assert_eq!(c.eye, Camera::default().eye);
+        assert_eq!(c.target, Camera::default().target);
+
+        let distant = Bounds {
+            min: DVec3::new(1.0e9 - 0.25, -1.0e9 - 0.25, 2.0e9),
+            max: DVec3::new(1.0e9 + 0.25, -1.0e9 + 0.25, 2.0e9 + 0.5),
+        };
+        c.fit(distant, 1.0);
+        assert!(c.eye.is_finite() && c.target.is_finite());
+        for corner in [distant.min, distant.max] {
+            let projected = c.matrix(1.0, distant).project_point3(corner);
+            assert!(projected.is_finite());
+            assert!(projected.x.abs() < 1.0 && projected.y.abs() < 1.0);
+        }
     }
 }

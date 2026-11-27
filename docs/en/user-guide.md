@@ -6,7 +6,7 @@
 
 ## Running the prototype
 
-After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, focal length, projection, grid, visual-style, and a `Cube · 0.5 m` / `NURBS surface` selector.
+After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, a `Views` menu for Top/Front/Right/Iso, focal length, projection, grid, visual style, and a `Cube · 0.5 m` / `NURBS surface` selector.
 
 ## Getting started
 
@@ -28,7 +28,7 @@ The initial profile resembles SketchUp; complete behavioral parity is not promis
 
 Orbit preserves the Z vertical. At gesture start, the current prototype uses the point under the pointer, otherwise the current camera target. Once selection is implemented, its center will take priority. Zoom over empty space uses the plane through the camera target. Navigation will temporarily suspend Tape Measure, then resume it with its first point preserved.
 
-Focal Length changes perspective without moving the camera; normal Zoom changes distance. The UI displays millimeters and horizontal Field of View. Focal length does not apply in Orthographic, where Zoom changes scale. Perspective, Orthographic, Top, Front, Right, and Iso views are provided. Fit All frames objects; in an empty scene it restores the initial view without creating a cube.
+Focal Length changes perspective without moving the camera; normal Zoom changes distance. The UI displays millimeters and horizontal Field of View. Focal length does not apply in Orthographic, where Zoom changes scale. Top, Front, Right, and Iso preserve the current Perspective/Orthographic mode. Fit All frames objects; in an empty scene it restores the initial perspective view without creating a cube.
 
 ## Visual styles and settings
 
@@ -39,7 +39,7 @@ Focal Length changes perspective without moving the camera; normal Zoom changes 
 | Shading | White surfaces with simple lighting and visible geometric edges; initial style |
 | Materials | Planned: basic opaque object colors; textures and PBR later |
 
-The style selector in the top bar switches immediately. CAD-face tessellation diagonals are hidden: the renderer receives edge curves separately from OCCT topology. An imported triangle mesh will use its source edges when mesh import is implemented.
+The style selector in the top bar switches immediately. Geometric edges use a uniform screen-space weight (currently 1.5 physical pixels), so perspective and surface rasterization do not make one side thinner. CAD-face tessellation diagonals are hidden: the renderer receives edge curves separately from OCCT topology. An imported triangle mesh will use its source edges when mesh import is implemented.
 
 Style customization is planned separately: per-style edge color and width, surface color, live preview, reset, and persistence. These settings will affect display only, not geometry or assigned materials.
 
