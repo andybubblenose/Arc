@@ -313,7 +313,7 @@ impl eframe::App for ArcApp {
                 ui.separator();
                 ui.label(format!(
                     "{} vertices · {} triangles",
-                    self.scene.shape.vertices().len(),
+                    self.scene.source_shape().vertices().len(),
                     self.scene.triangles.len() / 3
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

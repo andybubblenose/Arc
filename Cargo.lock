@@ -95,6 +95,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-document"
+version = "0.1.0"
+dependencies = [
+ "arc-geometry",
+ "glam",
+]
+
+[[package]]
 name = "arc-geometry"
 version = "0.1.0"
 dependencies = [
@@ -105,6 +113,7 @@ dependencies = [
 name = "arc-scene"
 version = "0.1.0"
 dependencies = [
+ "arc-document",
  "arc-geometry",
  "glam",
 ]

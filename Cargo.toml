@@ -1,5 +1,11 @@
 [workspace]
-members = ["crates/arc-geometry", "crates/arc-scene", "crates/arc-viewport", "crates/arc-app"]
+members = [
+    "crates/arc-geometry",
+    "crates/arc-document",
+    "crates/arc-scene",
+    "crates/arc-viewport",
+    "crates/arc-app",
+]
 resolver = "2"
 
 [workspace.package]

@@ -1,4 +1,5 @@
-//! Minimal CPU scene for ENV-001. No windowing or GPU dependencies.
+//! Derived CPU display scene. No windowing or GPU dependencies.
+use arc_document::{Document, Geometry, ObjectId, Transform};
 use arc_geometry::{GeometryError, Point3, Shape};
 use glam::DVec3;
 
@@ -16,7 +17,8 @@ impl Bounds {
     }
 }
 pub struct Scene {
-    pub shape: Shape,
+    pub document: Document,
+    source_object: ObjectId,
     pub triangles: Vec<DVec3>,
     /// Consecutive pairs sampled from exact topological edges for display only.
     pub edge_lines: Vec<DVec3>,
@@ -30,12 +32,22 @@ impl Scene {
         Self::from_shape(Shape::nurbs_patch()?)
     }
     fn from_shape(shape: Shape) -> Result<Self, GeometryError> {
-        let triangles: Vec<_> = shape
+        let mut document = Document::default();
+        let source_object = document
+            .insert_exact("Prototype geometry", shape, Transform::IDENTITY, None)
+            .map_err(|error| GeometryError(error.to_string()))?;
+        let exact = document
+            .object(source_object)
+            .and_then(|object| object.geometry().exact())
+            .ok_or_else(|| GeometryError("Prototype exact geometry is missing".into()))?;
+        let triangles: Vec<_> = exact
+            .shape()
             .triangle_points()
             .iter()
             .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
             .collect();
-        let edge_lines = shape
+        let edge_lines = exact
+            .shape()
             .edge_line_points()
             .iter()
             .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
@@ -52,11 +64,23 @@ impl Scene {
             return Err(GeometryError("Non-finite bounds".into()));
         }
         Ok(Self {
-            shape,
+            document,
+            source_object,
             triangles,
             edge_lines,
             bounds: Bounds { min, max },
         })
+    }
+    pub fn source_shape(&self) -> &Shape {
+        match self
+            .document
+            .object(self.source_object)
+            .expect("scene source object remains in its document")
+            .geometry()
+        {
+            Geometry::Exact(exact) => exact.shape(),
+            Geometry::Mesh(_) => unreachable!("prototype scene is backed by exact geometry"),
+        }
     }
     /// Render-mesh intersection is used only to navigate, never for exact CAD measurements.
     pub fn pick(&self, origin: DVec3, direction: DVec3) -> Option<DVec3> {
@@ -81,7 +105,7 @@ impl Scene {
             y: point.y,
             z: point.z,
         };
-        self.shape
+        self.source_shape()
             .visible_edge_line_points(to_point(eye), to_point(target), to_point(up), perspective)
             .map(|points| {
                 points
@@ -120,6 +144,8 @@ mod tests {
     fn navigation_ray_selects_nearest_cube_face() {
         let scene = Scene::cube().unwrap();
         assert_eq!(scene.edge_lines.len(), 24);
+        assert_eq!(scene.document.objects().len(), 1);
+        assert_eq!(scene.source_shape().vertices().len(), 8);
         let hit = scene.pick(DVec3::new(0.0, -2.0, 0.25), DVec3::Y).unwrap();
         assert!(hit.distance(DVec3::new(0.0, -0.25, 0.25)) < 1e-10);
         assert!(scene.pick(DVec3::splat(2.0), DVec3::Z).is_none());

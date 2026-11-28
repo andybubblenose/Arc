@@ -6,5 +6,6 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+arc-document = { path = "../arc-document" }
 arc-geometry = { path = "../arc-geometry" }
 glam.workspace = true
