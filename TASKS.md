@@ -55,6 +55,7 @@ Sizes: `S` small, `M` medium, `L` large, `XL` major milestone. Size is relative 
 |---|---|---|---|---|---|---|
 | API-001 | P0 | M1 | DONE | M | Internal Rust tool registry, metadata, lifecycle, input, selection/snapping, preview, and document commands. An example tool registers without Toolbar-specific branches; UI and viewport input do not conflict. | CORE-001, CAM-001 |
 | TOOL-001 | P0 | M1 | DONE | M | Tape Measure selects two vertices, highlights them, draws a segment, reports meters, and cancels with Esc. CAD uses topological vertices; meshes use source vertices, not tessellation samples. Verify transforms and occlusion. | API-001, VIEW-001 |
+| TOOL-002 | P2 | M1 | TODO | M | Replace per-pointer full vertex/triangle scans with scene-revision-keyed spatial acceleration for snapping and occlusion. Preserve exact/source vertex identity, transformed coordinates, visibility behavior, and deterministic screen-distance/depth ordering; stale cache jobs must not replace newer scene data. Benchmark on the fixed release fixture before enabling large-model claims. | TOOL-001, CORE-001 |
 | API-002 | P3 | Future | DEFERRED | L | External extensions with SDK versioning, isolation, permissions, and compatibility. Do not promise a stable Rust ABI in M1. | API-001 |
 
 ## Import and export
