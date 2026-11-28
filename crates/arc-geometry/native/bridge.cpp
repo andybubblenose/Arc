@@ -4,6 +4,7 @@
 #include <BRepMesh_IncrementalMesh.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
 #include <BRepGProp.hxx>
+#include <BRepLib_ToolTriangulatedShape.hxx>
 #include <BRep_Tool.hxx>
 #include <GProp_GProps.hxx>
 #include <Geom_BSplineSurface.hxx>
@@ -38,6 +39,8 @@ struct ArcPoint { double x, y, z; };
 struct ArcShape {
     TopoDS_Shape shape; // Authoritative exact OCCT shape, retained for the handle lifetime.
     std::vector<ArcPoint> triangles;
+    // Nodal surface normals parallel to triangles; face boundaries remain split.
+    std::vector<ArcPoint> triangle_normals;
     // Consecutive pairs sampled from topological edges, never tessellation diagonals.
     std::vector<ArcPoint> edge_lines;
     std::vector<ArcPoint> vertices;
@@ -60,12 +63,18 @@ static ArcShape* finish(TopoDS_Shape shape) {
         TopLoc_Location location;
         const auto triangulation = BRep_Tool::Triangulation(face, location);
         if (triangulation.IsNull()) throw std::runtime_error("Missing face triangulation");
+        BRepLib_ToolTriangulatedShape::ComputeNormals(face, triangulation);
         for (int i = 1; i <= triangulation->NbTriangles(); ++i) {
             int a, b, c;
             triangulation->Triangle(i).Get(a, b, c);
             if (face.Orientation() == TopAbs_REVERSED) std::swap(b, c);
-            for (int index : {a, b, c})
+            for (int index : {a, b, c}) {
                 result->triangles.push_back(point(triangulation->Node(index).Transformed(location.Transformation())));
+                gp_Dir normal = triangulation->Normal(index);
+                if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+                normal.Transform(location.Transformation());
+                result->triangle_normals.push_back({normal.X(), normal.Y(), normal.Z()});
+            }
         }
     }
     TopTools_IndexedMapOfShape vertices;
@@ -218,6 +227,8 @@ const ArcPoint* arc_line_set_points(const ArcLineSet* lines) noexcept {
 }
 std::size_t arc_triangle_point_count(const ArcShape* shape) noexcept { return shape->triangles.size(); }
 const ArcPoint* arc_triangle_points(const ArcShape* shape) noexcept { return shape->triangles.data(); }
+std::size_t arc_triangle_normal_count(const ArcShape* shape) noexcept { return shape->triangle_normals.size(); }
+const ArcPoint* arc_triangle_normals(const ArcShape* shape) noexcept { return shape->triangle_normals.data(); }
 std::size_t arc_edge_line_point_count(const ArcShape* shape) noexcept { return shape->edge_lines.size(); }
 const ArcPoint* arc_edge_line_points(const ArcShape* shape) noexcept { return shape->edge_lines.data(); }
 std::size_t arc_vertex_count(const ArcShape* shape) noexcept { return shape->vertices.size(); }

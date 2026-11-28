@@ -38,6 +38,8 @@ unsafe extern "C" {
     fn arc_line_set_points(lines: *const c_void) -> *const Point3;
     fn arc_triangle_point_count(shape: *const c_void) -> usize;
     fn arc_triangle_points(shape: *const c_void) -> *const Point3;
+    fn arc_triangle_normal_count(shape: *const c_void) -> usize;
+    fn arc_triangle_normals(shape: *const c_void) -> *const Point3;
     fn arc_edge_line_point_count(shape: *const c_void) -> usize;
     fn arc_edge_line_points(shape: *const c_void) -> *const Point3;
     fn arc_vertex_count(shape: *const c_void) -> usize;
@@ -99,6 +101,18 @@ impl Shape {
             std::slice::from_raw_parts(
                 arc_triangle_points(self.handle.as_ptr()),
                 arc_triangle_point_count(self.handle.as_ptr()),
+            )
+        }
+    }
+    /// Smooth nodal normals parallel to `triangle_points`. OCCT computes them
+    /// within each CAD face, so hard topological face boundaries stay split.
+    pub fn triangle_normals(&self) -> &[Point3] {
+        // SAFETY: the normal vector is immutable, owned by self, and populated
+        // in lockstep with the triangle-point vector during construction.
+        unsafe {
+            std::slice::from_raw_parts(
+                arc_triangle_normals(self.handle.as_ptr()),
+                arc_triangle_normal_count(self.handle.as_ptr()),
             )
         }
     }
@@ -184,6 +198,23 @@ mod tests {
         let cube = Shape::cube(0.5).unwrap();
         assert_eq!(cube.vertices().len(), 8);
         assert_eq!(cube.triangle_points().len(), 36);
+        assert_eq!(cube.triangle_normals().len(), 36);
+        for normals in cube.triangle_normals().as_chunks::<3>().0 {
+            let first = normals[0];
+            assert!(normals[1..].iter().all(|normal| {
+                (normal.x - first.x).abs() + (normal.y - first.y).abs() + (normal.z - first.z).abs()
+                    < 1.0e-6
+            }));
+            let components = [first.x.abs(), first.y.abs(), first.z.abs()];
+            assert_eq!(
+                components
+                    .iter()
+                    .filter(|component| (**component - 1.0).abs() < 1.0e-6)
+                    .count(),
+                1,
+                "cube normals must retain hard axis-aligned face boundaries"
+            );
+        }
         assert_eq!(cube.edge_line_points().len(), 24);
         assert!((cube.volume().unwrap() - 0.125).abs() < 1e-12);
         for p in cube.vertices() {
@@ -213,6 +244,24 @@ mod tests {
                 .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
         );
         assert!(patch.triangle_points().iter().any(|p| p.z > 0.1));
+        assert_eq!(
+            patch.triangle_normals().len(),
+            patch.triangle_points().len()
+        );
+        assert!(
+            patch
+                .triangle_normals()
+                .as_chunks::<3>()
+                .0
+                .iter()
+                .any(|triangle| {
+                    let a = triangle[0];
+                    triangle[1..].iter().any(|normal| {
+                        (normal.x - a.x).abs() + (normal.y - a.y).abs() + (normal.z - a.z).abs()
+                            > 1.0e-4
+                    })
+                })
+        );
     }
     #[test]
     fn occt_hlr_returns_visible_cube_edge_segments() {

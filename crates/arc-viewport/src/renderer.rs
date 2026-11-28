@@ -41,15 +41,22 @@ pub enum VisualStyle {
     HiddenLine,
     #[default]
     Shading,
+    FlatShading,
 }
 impl VisualStyle {
-    pub const ALL: [Self; 3] = [Self::Wireframe, Self::HiddenLine, Self::Shading];
+    pub const ALL: [Self; 4] = [
+        Self::Wireframe,
+        Self::HiddenLine,
+        Self::Shading,
+        Self::FlatShading,
+    ];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Wireframe => "Wireframe",
             Self::HiddenLine => "Hidden Line",
             Self::Shading => "Shading",
+            Self::FlatShading => "Flat Shading",
         }
     }
 }
@@ -62,7 +69,8 @@ pub struct ViewportRenderer {
     stroke_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
-    vertices: wgpu::Buffer,
+    smooth_vertices: wgpu::Buffer,
+    flat_vertices: wgpu::Buffer,
     vertex_count: u32,
     stroke_vertices: wgpu::Buffer,
     stroke_indices: wgpu::Buffer,
@@ -195,7 +203,7 @@ impl ViewportRenderer {
             multiview: None,
             cache: None,
         });
-        let (vertices, vertex_count) = Self::mesh_buffer(device, scene);
+        let (smooth_vertices, flat_vertices, vertex_count) = Self::mesh_buffers(device, scene);
         let stroke_vertices = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("Empty stroke vertices"),
             size: 4,
@@ -248,7 +256,8 @@ impl ViewportRenderer {
             stroke_pipeline,
             uniform,
             bind_group,
-            vertices,
+            smooth_vertices,
+            flat_vertices,
             vertex_count,
             stroke_vertices,
             stroke_indices,
@@ -262,36 +271,52 @@ impl ViewportRenderer {
             texture_id,
         }
     }
-    fn mesh_buffer(device: &wgpu::Device, scene: &Scene) -> (wgpu::Buffer, u32) {
-        let vertices: Vec<_> = scene
+    fn mesh_buffers(device: &wgpu::Device, scene: &Scene) -> (wgpu::Buffer, wgpu::Buffer, u32) {
+        let mut smooth = Vec::with_capacity(scene.triangles.len());
+        let mut flat = Vec::with_capacity(scene.triangles.len());
+        for (triangle, surface_normals) in scene
             .triangles
             .as_chunks::<3>()
             .0
             .iter()
-            .flat_map(|t| {
-                let normal = (t[1] - t[0])
-                    .cross(t[2] - t[0])
-                    .normalize_or_zero()
-                    .as_vec3()
-                    .to_array();
-                t.iter().map(move |p| Vertex {
-                    position: p.as_vec3().to_array(),
-                    normal,
+            .zip(scene.triangle_normals.as_chunks::<3>().0)
+        {
+            let flat_normal = (triangle[1] - triangle[0])
+                .cross(triangle[2] - triangle[0])
+                .normalize_or_zero()
+                .as_vec3()
+                .to_array();
+            for index in 0..3 {
+                let position = triangle[index].as_vec3().to_array();
+                smooth.push(Vertex {
+                    position,
+                    normal: surface_normals[index].as_vec3().to_array(),
                     color: [1.0; 3],
-                })
-            })
-            .collect();
-        (
+                });
+                flat.push(Vertex {
+                    position,
+                    normal: flat_normal,
+                    color: [1.0; 3],
+                });
+            }
+        }
+        let make_buffer = |label, vertices: &[Vertex]| {
             device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("OCCT tessellation"),
-                contents: bytemuck::cast_slice(&vertices),
+                label: Some(label),
+                contents: bytemuck::cast_slice(vertices),
                 usage: wgpu::BufferUsages::VERTEX,
-            }),
-            vertices.len() as u32,
+            })
+        };
+        let vertex_count = smooth.len() as u32;
+        (
+            make_buffer("OCCT smooth surface tessellation", &smooth),
+            make_buffer("Flat triangle tessellation", &flat),
+            vertex_count,
         )
     }
     pub fn set_scene(&mut self, scene: &Scene) {
-        (self.vertices, self.vertex_count) = Self::mesh_buffer(&self.state.device, scene);
+        (self.smooth_vertices, self.flat_vertices, self.vertex_count) =
+            Self::mesh_buffers(&self.state.device, scene);
     }
 
     fn rebuild_strokes(
@@ -303,7 +328,7 @@ impl ViewportRenderer {
     ) {
         let lines = match style {
             VisualStyle::Wireframe => scene.edge_lines.clone(),
-            VisualStyle::HiddenLine | VisualStyle::Shading => scene
+            VisualStyle::HiddenLine | VisualStyle::Shading | VisualStyle::FlatShading => scene
                 .visible_edge_lines(camera.eye, camera.target, camera.up(), !camera.orthographic)
                 .unwrap_or_default(),
         };
@@ -491,12 +516,17 @@ impl ViewportRenderer {
                 VisualStyle::Wireframe => {}
                 VisualStyle::HiddenLine => {
                     pass.set_pipeline(&self.hidden_line_surface_pipeline);
-                    pass.set_vertex_buffer(0, self.vertices.slice(..));
+                    pass.set_vertex_buffer(0, self.smooth_vertices.slice(..));
                     pass.draw(0..self.vertex_count, 0..1);
                 }
                 VisualStyle::Shading => {
                     pass.set_pipeline(&self.shading_pipeline);
-                    pass.set_vertex_buffer(0, self.vertices.slice(..));
+                    pass.set_vertex_buffer(0, self.smooth_vertices.slice(..));
+                    pass.draw(0..self.vertex_count, 0..1);
+                }
+                VisualStyle::FlatShading => {
+                    pass.set_pipeline(&self.shading_pipeline);
+                    pass.set_vertex_buffer(0, self.flat_vertices.slice(..));
                     pass.draw(0..self.vertex_count, 0..1);
                 }
             }
@@ -718,10 +748,30 @@ mod tests {
 
         let nurbs = Scene::nurbs_patch().unwrap();
         viewport.set_scene(&nurbs);
-        camera.fit(nurbs.bounds, 1.0);
+        camera.set_standard_view(StandardView::Iso, nurbs.bounds, 1.0);
         for style in VisualStyle::ALL {
             viewport.render(&camera, &nurbs, [128, 128], style, false);
         }
+        viewport.render(&camera, &nurbs, image_size, VisualStyle::Shading, false);
+        let smooth_pixels = read_pixels(&viewport, image_size);
+        viewport.render(&camera, &nurbs, image_size, VisualStyle::FlatShading, false);
+        let flat_pixels = read_pixels(&viewport, image_size);
+        let differing_pixels = smooth_pixels
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(flat_pixels.as_chunks::<4>().0)
+            .filter(|(smooth, flat)| {
+                smooth[..3]
+                    .iter()
+                    .zip(&flat[..3])
+                    .any(|(a, b)| a.abs_diff(*b) > 2)
+            })
+            .count();
+        assert!(
+            differing_pixels > 100,
+            "curved NURBS must visibly distinguish smooth and flat shading: {differing_pixels} pixels"
+        );
         viewport
             .state
             .device

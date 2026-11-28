@@ -6,7 +6,7 @@
 
 Arc is a desktop environment for architectural and object design using sketches, exact B-rep/NURBS geometry, and future geometric and analytical nodes.
 
-> **Status:** early Windows M1 prototype. It currently includes a UI/GPU-independent source document, an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, edge-overlay Shading, standard views, and a wgpu/egui camera. Document commands, the application Menu, customizable Toolbars, dockable Panels, modeling tools, Import/Export, and an installer are not implemented yet.
+> **Status:** early Windows M1 prototype. It currently includes a UI/GPU-independent source document, an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edge overlays, standard views, and a wgpu/egui camera. Document commands, the application Menu, customizable Toolbars, dockable Panels, modeling tools, Import/Export, and an installer are not implemented yet.
 
 ### First milestone
 
@@ -57,7 +57,7 @@ Original project materials are licensed under [Apache-2.0](LICENSE). Third-party
 
 Arc — настольная среда для архитектурного и предметного проектирования на основе эскизов, точной B-rep/NURBS-геометрии и будущих геометрических и аналитических узлов.
 
-> **Статус:** ранний Windows-прототип M1. Сейчас реализованы независимый от UI/GPU исходный документ, точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, Shading с рёбрами, стандартные виды и камера на wgpu/egui. Команды документа, Menu приложения, настраиваемые Toolbars, закрепляемые Panels, инструменты моделирования, Import/Export и установщик ещё не реализованы.
+> **Статус:** ранний Windows-прототип M1. Сейчас реализованы независимый от UI/GPU исходный документ, точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, smooth Shading, Flat Shading, видимые рёбра, стандартные виды и камера на wgpu/egui. Команды документа, Menu приложения, настраиваемые Toolbars, закрепляемые Panels, инструменты моделирования, Import/Export и установщик ещё не реализованы.
 
 ### Первый этап
 

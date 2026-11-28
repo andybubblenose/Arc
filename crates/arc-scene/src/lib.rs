@@ -20,6 +20,8 @@ pub struct Scene {
     pub document: Document,
     source_object: ObjectId,
     pub triangles: Vec<DVec3>,
+    /// OCCT nodal normals parallel to `triangles`, smooth within each CAD face.
+    pub triangle_normals: Vec<DVec3>,
     /// Consecutive pairs sampled from exact topological edges for display only.
     pub edge_lines: Vec<DVec3>,
     pub bounds: Bounds,
@@ -46,6 +48,17 @@ impl Scene {
             .iter()
             .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
             .collect();
+        let triangle_normals = exact
+            .shape()
+            .triangle_normals()
+            .iter()
+            .map(|Point3 { x, y, z }| DVec3::new(*x, *y, *z))
+            .collect::<Vec<_>>();
+        if triangle_normals.len() != triangles.len() {
+            return Err(GeometryError(
+                "Triangle positions and surface normals are not parallel".into(),
+            ));
+        }
         let edge_lines = exact
             .shape()
             .edge_line_points()
@@ -67,6 +80,7 @@ impl Scene {
             document,
             source_object,
             triangles,
+            triangle_normals,
             edge_lines,
             bounds: Bounds { min, max },
         })
