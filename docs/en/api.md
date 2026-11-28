@@ -2,7 +2,7 @@
 
 [Русский](../ru/api.md) · [Home](../../README.md)
 
-**Status:** the internal tool foundation is implemented in `arc-tools`: validated registry metadata and factories, lifecycle control, input-priority routing, selection and snapping contracts, renderer-independent previews, and a queue for confirmed `DocumentCommand` edits. Reversible command history is implemented in `arc-document`. Tape Measure, concrete vertex search, preview rendering, and application UI wiring are not implemented yet; the example below remains behavioral pseudocode. In M1, tools compile with the application. Stable ABI, DLL loading, and external script execution are outside M1.
+**Status:** the internal tool foundation and Tape Measure are implemented in `arc-tools`: validated registry metadata and factories, lifecycle control, input-priority routing, source-vertex snapping with occlusion checks, renderer-independent previews, and a queue for confirmed `DocumentCommand` edits. `arc-app` activates the registered tool, routes viewport input, and renders its preview overlay. Reversible command history is implemented in `arc-document`. Customizable Toolbars are not implemented yet; the example below describes the implemented behavior. Stable ABI, DLL loading, and external script execution are outside M1.
 
 ## Boundaries
 
@@ -12,7 +12,7 @@
 | `ToolRegistry` | Implemented stable registration order, duplicate ID detection, metadata enumeration, and factory lookup |
 | `Tool` / `ToolController` | Implemented activation, input handling, temporary navigation suspension, cancellation, safe error cleanup, and deactivation |
 | `ToolContext` | Implemented document/selection reads, snapping access, preview output, and command dispatch; pointer events carry viewport rays and no mutable GPU/kernel access is exposed |
-| `SnapService` | Implemented contract for vertex search accounting for viewport, DPI, visibility, geometry type, and world transform; the concrete search follows in TOOL-001 |
+| `SnapService` | Implemented contract and `DocumentVertexSnapService` for source-vertex search accounting for viewport, DPI, visibility, geometry type, and world transform |
 | `DocumentCommand` / `CommandHistory` | Implemented atomic document modification and Undo/Redo; errors leave the document unchanged and a new edit clears Redo |
 | `PreviewOverlay` | Implemented renderer-independent temporary lines, markers, and labels cleared on completion/cancellation |
 | `CameraAction` / `NavigationProfile` | Independent Orbit/Pan/Zoom/SetFocalLength actions and input bindings |
@@ -61,4 +61,4 @@ Tape Measure does not modify the document or create Undo commands. If the docume
 
 A tool error clears previews, returns the application to a safe inactive state, and displays a message. FFI errors become structured results; handle ownership remains within the adapter. Heavy operations use job IDs, progress and cancellation; stale results must not be applied to a changed document without revision validation.
 
-API-001 is implemented and tested in [`arc-tools`](../../crates/arc-tools/src/lib.rs). Its example test registers a tool through metadata without Toolbar-specific branches and verifies lifecycle, temporary navigation, cancellation, error cleanup, input priority, selection pruning, and queued command execution. TOOL-001 will supply the concrete vertex snap search and Tape Measure behavior; DOC-001 will replace the behavioral pseudocode with a focused public example when that tool exists. Future nodes should submit the same document commands rather than simulate UI clicks.
+API-001 and TOOL-001 are implemented and tested in [`arc-tools`](../../crates/arc-tools/src/lib.rs), [`snap.rs`](../../crates/arc-tools/src/snap.rs), and [`tape_measure.rs`](../../crates/arc-tools/src/tape_measure.rs). Tests cover metadata-driven registration, lifecycle, temporary navigation, cancellation, input priority, source vertex types, transforms, occlusion, reference revalidation, distance display, and non-mutating measurement. DOC-001 will still extract a smaller standalone example. Future nodes should submit the same document commands rather than simulate UI clicks.

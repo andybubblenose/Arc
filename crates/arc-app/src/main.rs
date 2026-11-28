@@ -1,11 +1,17 @@
+use arc_document::CommandHistory;
 use arc_scene::Scene;
+use arc_tools::{
+    CommandQueue, DocumentVertexSnapService, InputModifiers, InputRouter, InputTarget,
+    PreviewOverlay, PreviewPrimitive, SelectionState, SnapView, ToolContext, ToolController,
+    ToolEvent, ToolId, ToolKey, ToolRegistry, ViewportRay, register_tape_measure,
+};
 use arc_viewport::{
     camera::{Camera, StandardView},
     navigation::{Buttons, CameraAction, NavigationTool, SketchUpProfile},
     renderer::{ViewportRenderer, VisualStyle},
 };
 use eframe::egui::{self, Color32, Key, PointerButton, RichText};
-use glam::DVec2;
+use glam::{DVec2, DVec3};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Demo {
@@ -31,6 +37,14 @@ struct ArcApp {
     viewport_size: DVec2,
     first_frame: bool,
     error: Option<String>,
+    tool_registry: ToolRegistry,
+    tool_controller: ToolController,
+    tape_measure_id: ToolId,
+    selection: SelectionState,
+    preview: PreviewOverlay,
+    command_queue: CommandQueue,
+    command_history: CommandHistory,
+    snapping: DocumentVertexSnapService,
 }
 impl ArcApp {
     fn new(
@@ -52,6 +66,8 @@ impl ArcApp {
         style.visuals = egui::Visuals::light();
         style.spacing.button_padding = egui::vec2(12.0, 7.0);
         cc.egui_ctx.set_style(style);
+        let mut tool_registry = ToolRegistry::default();
+        let tape_measure_id = register_tape_measure(&mut tool_registry)?;
         Ok(Self {
             scene,
             renderer,
@@ -66,6 +82,14 @@ impl ArcApp {
             viewport_size: DVec2::new(1200.0, 700.0),
             first_frame: true,
             error: None,
+            tool_registry,
+            tool_controller: ToolController::default(),
+            tape_measure_id,
+            selection: SelectionState::default(),
+            preview: PreviewOverlay::default(),
+            command_queue: CommandQueue::default(),
+            command_history: CommandHistory::default(),
+            snapping: DocumentVertexSnapService,
         })
     }
     fn fit(&mut self) {
@@ -82,6 +106,7 @@ impl ArcApp {
         );
     }
     fn switch_demo(&mut self, demo: Demo) {
+        self.cancel_active_tool();
         let result = match demo {
             Demo::Cube => Scene::cube(),
             Demo::Nurbs => Scene::nurbs_patch(),
@@ -92,11 +117,210 @@ impl ArcApp {
                 self.demo = demo;
                 self.renderer.set_scene(&self.scene);
                 self.gesture = None;
+                self.selection.clear();
+                self.command_queue.drain().for_each(drop);
+                self.command_history.clear();
                 self.fit();
             }
             Err(e) => self.error = Some(e.to_string()),
         }
     }
+
+    fn activate_tool(&mut self, id: ToolId) {
+        let mut context = ToolContext {
+            document: &self.scene.document,
+            selection: &self.selection,
+            snapping: &self.snapping,
+            preview: &mut self.preview,
+            commands: &mut self.command_queue,
+        };
+        if let Err(error) = self
+            .tool_controller
+            .activate(&id, &self.tool_registry, &mut context)
+        {
+            self.error = Some(error.to_string());
+        } else {
+            self.tool = NavigationTool::None;
+        }
+    }
+
+    fn dispatch_tool_event(&mut self, event: ToolEvent) {
+        let mut context = ToolContext {
+            document: &self.scene.document,
+            selection: &self.selection,
+            snapping: &self.snapping,
+            preview: &mut self.preview,
+            commands: &mut self.command_queue,
+        };
+        if let Err(error) = self.tool_controller.handle_event(event, &mut context) {
+            self.error = Some(error.to_string());
+        }
+        self.apply_tool_commands();
+    }
+
+    fn apply_tool_commands(&mut self) {
+        for command in self.command_queue.drain() {
+            if let Err(error) = self
+                .command_history
+                .execute_boxed(command, &mut self.scene.document)
+            {
+                self.error = Some(error.to_string());
+                break;
+            }
+        }
+    }
+
+    fn begin_tool_navigation(&mut self) {
+        let mut context = ToolContext {
+            document: &self.scene.document,
+            selection: &self.selection,
+            snapping: &self.snapping,
+            preview: &mut self.preview,
+            commands: &mut self.command_queue,
+        };
+        if let Err(error) = self.tool_controller.begin_navigation(&mut context) {
+            self.error = Some(error.to_string());
+        }
+    }
+
+    fn end_tool_navigation(&mut self) {
+        let mut context = ToolContext {
+            document: &self.scene.document,
+            selection: &self.selection,
+            snapping: &self.snapping,
+            preview: &mut self.preview,
+            commands: &mut self.command_queue,
+        };
+        if let Err(error) = self.tool_controller.end_navigation(&mut context) {
+            self.error = Some(error.to_string());
+        }
+    }
+
+    fn cancel_active_tool(&mut self) {
+        let mut context = ToolContext {
+            document: &self.scene.document,
+            selection: &self.selection,
+            snapping: &self.snapping,
+            preview: &mut self.preview,
+            commands: &mut self.command_queue,
+        };
+        if let Err(error) = self.tool_controller.cancel_active(&mut context) {
+            self.error = Some(error.to_string());
+        }
+    }
+
+    fn snap_view(&self) -> SnapView {
+        SnapView {
+            world_to_clip: self.camera.matrix(
+                self.viewport_size.x / self.viewport_size.y,
+                self.scene.bounds,
+            ),
+            viewport_size: self.viewport_size,
+        }
+    }
+
+    fn pointer_tool_event(
+        &self,
+        screen: DVec2,
+        primary_pressed: bool,
+        modifiers: InputModifiers,
+    ) -> ToolEvent {
+        let (origin, direction) = self
+            .camera
+            .ray(screen, self.viewport_size, self.scene.bounds);
+        let ray = ViewportRay { origin, direction };
+        let view = self.snap_view();
+        let include_occluded = self.visual_style == VisualStyle::Wireframe;
+        if primary_pressed {
+            ToolEvent::PrimaryPressed {
+                screen,
+                ray,
+                view,
+                include_occluded,
+                modifiers,
+            }
+        } else {
+            ToolEvent::PointerMoved {
+                screen,
+                ray,
+                view,
+                include_occluded,
+                modifiers,
+            }
+        }
+    }
+
+    fn paint_tool_preview(&self, ui: &egui::Ui, rect: egui::Rect) {
+        for primitive in self.preview.primitives() {
+            match primitive {
+                PreviewPrimitive::Point {
+                    position,
+                    color,
+                    size_logical_px,
+                } => {
+                    if let Some(point) = self.project_to_screen(*position, rect) {
+                        let color = preview_color(*color);
+                        ui.painter()
+                            .circle_filled(point, *size_logical_px * 0.5, color);
+                        ui.painter().circle_stroke(
+                            point,
+                            *size_logical_px * 0.5 + 1.0,
+                            egui::Stroke::new(1.0_f32, Color32::WHITE),
+                        );
+                    }
+                }
+                PreviewPrimitive::Segment {
+                    start,
+                    end,
+                    color,
+                    width_logical_px,
+                } => {
+                    if let (Some(start), Some(end)) = (
+                        self.project_to_screen(*start, rect),
+                        self.project_to_screen(*end, rect),
+                    ) {
+                        ui.painter().line_segment(
+                            [start, end],
+                            egui::Stroke::new(*width_logical_px, preview_color(*color)),
+                        );
+                    }
+                }
+                PreviewPrimitive::Label {
+                    position,
+                    text,
+                    color,
+                } => {
+                    if let Some(point) = self.project_to_screen(*position, rect) {
+                        let point = point + egui::vec2(8.0, -8.0);
+                        let galley = ui.painter().layout_no_wrap(
+                            text.clone(),
+                            egui::FontId::proportional(13.0),
+                            preview_color(*color),
+                        );
+                        let background = egui::Rect::from_min_size(
+                            point - egui::vec2(4.0, 3.0),
+                            galley.size() + egui::vec2(8.0, 6.0),
+                        );
+                        ui.painter()
+                            .rect_filled(background, 3.0, Color32::from_white_alpha(235));
+                        ui.painter().galley(point, galley, preview_color(*color));
+                    }
+                }
+            }
+        }
+    }
+
+    fn project_to_screen(&self, position: DVec3, rect: egui::Rect) -> Option<egui::Pos2> {
+        let ndc = self.snap_view().world_to_clip.project_point3(position);
+        if !ndc.is_finite() || !(0.0..=1.0).contains(&ndc.z) {
+            return None;
+        }
+        Some(egui::pos2(
+            rect.left() + ((ndc.x + 1.0) * 0.5 * f64::from(rect.width())) as f32,
+            rect.top() + ((1.0 - ndc.y) * 0.5 * f64::from(rect.height())) as f32,
+        ))
+    }
+
     fn input(&mut self, ctx: &egui::Context, response: &egui::Response) {
         let rect = response.rect;
         let pointer = ctx.input(|i| i.pointer.hover_pos());
@@ -107,25 +331,38 @@ impl ArcApp {
         if !ctx.input(|i| i.focused) {
             if let Some(gesture) = self.gesture.take() {
                 self.camera = gesture.before;
+                self.end_tool_navigation();
             }
+            self.dispatch_tool_event(ToolEvent::FocusLost);
             return;
         }
         if !has_text_focus {
             if ctx.input(|i| i.key_pressed(Key::Escape)) {
                 if let Some(gesture) = self.gesture.take() {
                     self.camera = gesture.before;
+                    self.end_tool_navigation();
                 }
                 self.tool = NavigationTool::None;
+                self.dispatch_tool_event(ToolEvent::KeyPressed {
+                    key: ToolKey::Escape,
+                    modifiers: InputModifiers::default(),
+                });
+            }
+            if ctx.input(|i| i.key_pressed(Key::M) && i.modifiers.is_none()) {
+                self.activate_tool(self.tape_measure_id.clone());
             }
             if ctx.input(|i| i.key_pressed(Key::Z) && i.modifiers.shift) {
                 self.fit();
             } else if ctx.input(|i| i.key_pressed(Key::Z)) {
+                self.cancel_active_tool();
                 self.tool = NavigationTool::Zoom;
             }
             if ctx.input(|i| i.key_pressed(Key::O)) {
+                self.cancel_active_tool();
                 self.tool = NavigationTool::Orbit;
             }
             if ctx.input(|i| i.key_pressed(Key::H)) {
+                self.cancel_active_tool();
                 self.tool = NavigationTool::Pan;
             }
         }
@@ -165,10 +402,13 @@ impl ArcApp {
                 last_action: action,
                 before,
             });
+            self.begin_tool_navigation();
         }
+        let mut navigation_ended = false;
         if let Some(gesture) = &mut self.gesture {
             if !ctx.input(|i| i.pointer.button_down(gesture.button)) {
                 self.gesture = None;
+                navigation_ended = true;
             } else if let Some(action) = action {
                 let delta = ctx.input(|i| i.pointer.delta());
                 let delta = DVec2::new(delta.x as f64, delta.y as f64);
@@ -185,6 +425,9 @@ impl ArcApp {
                     }
                 }
             }
+        }
+        if navigation_ended {
+            self.end_tool_navigation();
         }
         if hovered && !has_text_focus {
             let scroll = ctx.input(|i| i.raw_scroll_delta.y as f64);
@@ -207,6 +450,31 @@ impl ArcApp {
         }
         if self.gesture.is_some() {
             ctx.set_cursor_icon(egui::CursorIcon::Grabbing);
+        } else if let Some(pointer) = pointer {
+            let target = InputRouter::pointer_target(
+                !hovered || has_text_focus,
+                false,
+                self.tool_controller.active_id().is_some(),
+            );
+            if target == InputTarget::Tool {
+                let local = DVec2::new(
+                    (pointer.x - rect.left()) as f64,
+                    (pointer.y - rect.top()) as f64,
+                );
+                let (primary_pressed, modifiers) = ctx.input(|input| {
+                    (
+                        input.pointer.button_pressed(PointerButton::Primary),
+                        InputModifiers {
+                            control: input.modifiers.ctrl,
+                            shift: input.modifiers.shift,
+                            alt: input.modifiers.alt,
+                        },
+                    )
+                });
+                let event = self.pointer_tool_event(local, primary_pressed, modifiers);
+                self.dispatch_tool_event(event);
+                ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
+            }
         }
     }
 }
@@ -239,8 +507,17 @@ impl eframe::App for ArcApp {
                     (NavigationTool::Zoom, "Zoom  Z"),
                 ] {
                     if ui.selectable_label(self.tool == tool, label).clicked() {
+                        self.cancel_active_tool();
                         self.tool = tool;
                     }
+                }
+                let tape_active = self.tool_controller.active_id() == Some(&self.tape_measure_id);
+                if ui
+                    .selectable_label(tape_active, "Tape Measure  M")
+                    .on_hover_text("Select two vertices to measure their distance")
+                    .clicked()
+                {
+                    self.activate_tool(self.tape_measure_id.clone());
                 }
                 if ui.button("Fit All").on_hover_text("Shift+Z").clicked() {
                     self.fit();
@@ -317,7 +594,15 @@ impl eframe::App for ArcApp {
                     self.scene.triangles.len() / 3
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label("MMB Orbit   ·   Shift+MMB Pan   ·   Wheel Zoom");
+                    if let Some(active) = self.tool_controller.active_id() {
+                        let label = self
+                            .tool_registry
+                            .descriptor(active)
+                            .map_or(active.as_str(), |descriptor| descriptor.label());
+                        ui.label(format!("Active: {label}   ·   Esc Cancel"));
+                    } else {
+                        ui.label("MMB Orbit   ·   Shift+MMB Pan   ·   Wheel Zoom");
+                    }
                 });
             });
         });
@@ -364,6 +649,7 @@ impl eframe::App for ArcApp {
                     egui::FontId::proportional(11.0),
                     Color32::from_gray(95),
                 );
+                self.paint_tool_preview(ui, rect);
             });
         if self.show_help {
             egui::Window::new("Navigation")
@@ -379,8 +665,9 @@ impl eframe::App for ArcApp {
                     ui.label("Zoom tool + Shift-drag: change focal length");
                     ui.label("Esc: cancel gesture and leave active tool");
                     ui.separator();
-                    ui.label("This preview contains camera navigation and two test scenes.");
-                    ui.label("Model editing, measurement and file exchange follow later.");
+                    ui.label("M: activate Tape Measure");
+                    ui.label("Tape Measure: select two visible source vertices");
+                    ui.label("Model editing and file exchange follow later.");
                 });
         }
         if let Some(error) = self.error.clone() {
@@ -395,6 +682,16 @@ impl eframe::App for ArcApp {
         }
     }
 }
+
+fn preview_color(color: [f32; 4]) -> Color32 {
+    Color32::from_rgba_unmultiplied(
+        (color[0].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (color[1].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (color[2].clamp(0.0, 1.0) * 255.0).round() as u8,
+        (color[3].clamp(0.0, 1.0) * 255.0).round() as u8,
+    )
+}
+
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         renderer: eframe::Renderer::Wgpu,

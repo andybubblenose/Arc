@@ -8,3 +8,6 @@ rust-version.workspace = true
 [dependencies]
 arc-document = { path = "../arc-document" }
 glam.workspace = true
+
+[dev-dependencies]
+arc-geometry = { path = "../arc-geometry" }
