@@ -87,8 +87,10 @@ dependencies = [
 name = "arc-app"
 version = "0.1.0"
 dependencies = [
+ "arc-document",
  "arc-geometry",
  "arc-scene",
+ "arc-tools",
  "arc-viewport",
  "eframe",
  "glam",
@@ -123,6 +125,7 @@ name = "arc-tools"
 version = "0.1.0"
 dependencies = [
  "arc-document",
+ "arc-geometry",
  "glam",
 ]
 

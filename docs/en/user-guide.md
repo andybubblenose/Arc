@@ -2,11 +2,11 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. The Menu, customizable Toolbars, Panels, Tape Measure, model placement, settings, and file operations below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, and Tape Measure. The Menu, customizable Toolbars, Panels, model placement, settings, and file operations below still describe agreed future behavior.
 
 ## Running the prototype
 
-After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The top bar contains camera tools, a `Views` menu for Top/Front/Right/Iso, focal length, projection, grid, visual style, and a `Cube · 0.5 m` / `NURBS surface` selector.
+After one-time setup, run `run-arc.cmd` from the project root. Requirements and setup commands are in the [developer guide](developer-guide.md). The provisional top bar contains Tape Measure, camera tools, a `Views` menu for Top/Front/Right/Iso, focal length, projection, grid, visual style, and a `Cube · 0.5 m` / `NURBS surface` selector.
 
 ## Getting started
 
@@ -26,7 +26,7 @@ The initial profile resembles SketchUp; complete behavioral parity is not promis
 | Change Focal Length | Camera's Focal Length field; Shift-drag while Zoom is active |
 | Cancel current action | Esc |
 
-Orbit preserves the Z vertical. At gesture start, the current prototype uses the point under the pointer, otherwise the current camera target. Once selection is implemented, its center will take priority. Zoom over empty space uses the plane through the camera target. Navigation will temporarily suspend Tape Measure, then resume it with its first point preserved.
+Orbit preserves the Z vertical. At gesture start, the current prototype uses the point under the pointer, otherwise the current camera target. Once selection is implemented, its center will take priority. Zoom over empty space uses the plane through the camera target. Middle-button navigation temporarily suspends Tape Measure, then resumes it with its first point preserved.
 
 Focal Length changes perspective without moving the camera; normal Zoom changes distance. The UI displays millimeters and horizontal Field of View. Focal length does not apply in Orthographic, where Zoom changes scale. Top, Front, Right, and Iso preserve the current Perspective/Orthographic mode. Fit All frames objects; in an empty scene it restores the initial perspective view without creating a cube.
 
@@ -71,12 +71,12 @@ Panels are narrow application windows with their own interfaces. They may float 
 
 ## Tape Measure
 
-1. Select `Tape Measure` in a Toolbar.
+1. Select `Tape Measure` in the provisional top bar or press M.
 2. Hover over a visible vertex; highlighting indicates the snap target.
 3. Click the first vertex, then the second. A segment and distance in meters appear.
 4. The result remains until the next measurement or Esc; it is a temporary measurement, not a saved annotation.
 
-Snapping uses CAD topological vertices and source mesh vertices, not intermediate render-tessellation points. The search radius is 10 logical pixels, accounting for DPI; choose the closest visible vertex in screen space, breaking ties by depth. Occluded vertices are also available in Wireframe. A click without a valid vertex does not confirm a point. Selecting the same vertex twice yields zero distance. Measurements account for Move/Rotate/Scale.
+Snapping uses CAD topological vertices and source mesh vertices, not intermediate render-tessellation points. The search radius is 10 logical pixels, accounting for DPI; the closest visible vertex in screen space is chosen, breaking ties by depth. Occluded vertices are also available in Wireframe. A click without a valid vertex does not confirm a point. Selecting the same vertex twice yields zero distance. Measurements account for Move/Rotate/Scale. Switching the prototype scene cancels the active measurement; source references are revalidated when the document changes.
 
 ## Models and files
 

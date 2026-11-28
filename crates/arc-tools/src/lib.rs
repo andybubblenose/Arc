@@ -9,7 +9,13 @@ use std::{
 };
 
 use arc_document::{Document, DocumentCommand, ObjectId};
-use glam::{DVec2, DVec3};
+use glam::{DMat4, DVec2, DVec3};
+
+mod snap;
+mod tape_measure;
+
+pub use snap::DocumentVertexSnapService;
+pub use tape_measure::{TAPE_MEASURE_ID, TapeMeasure, register_tape_measure};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ToolId(String);
@@ -233,6 +239,12 @@ pub struct ViewportRay {
     pub direction: DVec3,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SnapView {
+    pub world_to_clip: DMat4,
+    pub viewport_size: DVec2,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct InputModifiers {
     pub control: bool,
@@ -253,16 +265,22 @@ pub enum ToolEvent {
     PointerMoved {
         screen: DVec2,
         ray: ViewportRay,
+        view: SnapView,
+        include_occluded: bool,
         modifiers: InputModifiers,
     },
     PrimaryPressed {
         screen: DVec2,
         ray: ViewportRay,
+        view: SnapView,
+        include_occluded: bool,
         modifiers: InputModifiers,
     },
     PrimaryReleased {
         screen: DVec2,
         ray: ViewportRay,
+        view: SnapView,
+        include_occluded: bool,
         modifiers: InputModifiers,
     },
     KeyPressed {
@@ -362,6 +380,7 @@ pub enum SnapGeometryKind {
 pub struct SnapRequest {
     pub screen: DVec2,
     pub ray: ViewportRay,
+    pub view: SnapView,
     pub radius_logical_px: f32,
     pub include_occluded: bool,
 }

@@ -10,8 +10,10 @@ name = "arc"
 path = "src/main.rs"
 
 [dependencies]
+arc-document = { path = "../arc-document" }
 arc-geometry = { path = "../arc-geometry" }
 arc-scene = { path = "../arc-scene" }
+arc-tools = { path = "../arc-tools" }
 arc-viewport = { path = "../arc-viewport" }
 eframe.workspace = true
 glam.workspace = true
