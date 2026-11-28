@@ -238,6 +238,10 @@ mod tests {
             )
             .unwrap();
         assert_eq!(front.len(), 8, "only the four front edges are visible");
+        assert!(
+            front.iter().all(|point| (point.y + 0.25).abs() < 1e-12),
+            "HLR must return the face nearest the camera, not the back face: {front:?}"
+        );
         let lines = cube
             .visible_edge_line_points(
                 Point3 {

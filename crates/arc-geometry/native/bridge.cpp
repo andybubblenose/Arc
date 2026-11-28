@@ -161,9 +161,9 @@ ArcLineSet* arc_visible_edge_lines(
         if (right.SquareMagnitude() < 1e-18)
             throw std::invalid_argument("Camera up is parallel to view direction");
 
-        // HLR projects along Ax2 Z toward the projection plane; therefore the
-        // direction matches the camera's eye-to-target direction.
-        const gp_Ax2 view(target, gp_Dir(forward), gp_Dir(right));
+        // HLR's Ax2 Z direction points from the projection plane toward the
+        // observer, opposite to the camera's eye-to-target direction.
+        const gp_Ax2 view(target, gp_Dir(-forward), gp_Dir(right));
         const double focus = eye.Distance(target);
         const HLRAlgo_Projector projector = perspective
             ? HLRAlgo_Projector(view, focus)
