@@ -2,7 +2,7 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, and Tape Measure. The Menu, customizable Toolbars, Panels, model placement, settings, and file operations below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, Tape Measure, and the English Menu foundation. Customizable Toolbars, Panels, model placement, settings, and most file/edit operations below still describe agreed future behavior.
 
 ## Running the prototype
 
@@ -59,7 +59,7 @@ The top Menu contains the Logo, active project name, and these menus:
 | Panels | Edit Panels |
 | Help | Help and product information commands; exact contents are defined with documentation delivery |
 
-Commands whose backend is not implemented remain visibly disabled. The project name reflects the active document and marks unsaved changes.
+The Menu shell is implemented. `New` (Ctrl+N), `Navigation Help`, and `About Arc` work; commands whose backend is not implemented are visibly disabled. Menu clicks and shortcuts emit the same shared command identifiers, and shortcuts are suppressed while a text field owns keyboard focus. The project title is `Untitled`; switching the prototype scene marks it with `*`, while New restores the default cube and clears the marker. Menu layout uses logical egui units and is covered at 100%, 150%, and 200% scale factors. UI-001 remains in progress until a manual Windows interaction check is recorded.
 
 `Copy` records the selected objects without changing the document. `Cut` records them and deletes them as one undoable command. `Paste` starts the same placement preview used for imported models; `Paste in Place` creates copies at the original world transforms. New copies receive new object IDs, Esc cancels placement without changing the document, and one completed Cut or Paste produces one Undo step.
 

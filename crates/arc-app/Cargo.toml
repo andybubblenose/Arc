@@ -14,6 +14,7 @@ arc-document = { path = "../arc-document" }
 arc-geometry = { path = "../arc-geometry" }
 arc-scene = { path = "../arc-scene" }
 arc-tools = { path = "../arc-tools" }
+arc-ui = { path = "../arc-ui" }
 arc-viewport = { path = "../arc-viewport" }
 eframe.workspace = true
 glam.workspace = true

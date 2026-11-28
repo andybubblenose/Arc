@@ -5,6 +5,9 @@ use arc_tools::{
     PreviewOverlay, PreviewPrimitive, SelectionState, SnapView, ToolContext, ToolController,
     ToolEvent, ToolId, ToolKey, ToolRegistry, ViewportRay, register_tape_measure,
 };
+use arc_ui::{
+    AppCommand, CommandAvailability, format_project_title, keyboard_command, show_application_menu,
+};
 use arc_viewport::{
     camera::{Camera, StandardView},
     navigation::{Buttons, CameraAction, NavigationTool, SketchUpProfile},
@@ -45,6 +48,9 @@ struct ArcApp {
     command_queue: CommandQueue,
     command_history: CommandHistory,
     snapping: DocumentVertexSnapService,
+    project_name: String,
+    project_dirty: bool,
+    show_about: bool,
 }
 impl ArcApp {
     fn new(
@@ -90,6 +96,9 @@ impl ArcApp {
             command_queue: CommandQueue::default(),
             command_history: CommandHistory::default(),
             snapping: DocumentVertexSnapService,
+            project_name: "Untitled".into(),
+            project_dirty: false,
+            show_about: false,
         })
     }
     fn fit(&mut self) {
@@ -120,9 +129,50 @@ impl ArcApp {
                 self.selection.clear();
                 self.command_queue.drain().for_each(drop);
                 self.command_history.clear();
+                self.project_dirty = true;
                 self.fit();
             }
             Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    fn new_project(&mut self) {
+        self.switch_demo(Demo::Cube);
+        if self.demo == Demo::Cube {
+            self.project_name = "Untitled".into();
+            self.project_dirty = false;
+        }
+    }
+
+    fn command_availability(&self) -> CommandAvailability {
+        let mut availability = CommandAvailability::default();
+        availability.enable(AppCommand::New, true);
+        availability.enable(AppCommand::NavigationHelp, true);
+        availability.enable(AppCommand::About, true);
+        availability
+    }
+
+    fn dispatch_app_command(&mut self, command: AppCommand) {
+        match command {
+            AppCommand::New => self.new_project(),
+            AppCommand::NavigationHelp => self.show_help = true,
+            AppCommand::About => self.show_about = true,
+            AppCommand::Open
+            | AppCommand::Save
+            | AppCommand::SaveAs
+            | AppCommand::Import
+            | AppCommand::Export
+            | AppCommand::Undo
+            | AppCommand::Redo
+            | AppCommand::Copy
+            | AppCommand::Cut
+            | AppCommand::Paste
+            | AppCommand::PasteInPlace
+            | AppCommand::Preferences
+            | AppCommand::EditToolbars
+            | AppCommand::EditPanels => {
+                debug_assert!(false, "disabled application command was dispatched");
+            }
         }
     }
 
@@ -480,26 +530,19 @@ impl ArcApp {
 }
 impl eframe::App for ArcApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::TopBottomPanel::top("header").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new("ARC")
-                        .size(24.0)
-                        .strong()
-                        .color(Color32::from_rgb(30, 61, 69)),
-                );
-                ui.separator();
-                ui.label("Design workspace");
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.toggle_value(&mut self.show_help, "Navigation help");
-                    ui.label(
-                        RichText::new("EARLY PREVIEW  /  0.1")
-                            .small()
-                            .color(Color32::GRAY),
-                    );
-                });
-            });
-            ui.add_space(5.0);
+        let availability = self.command_availability();
+        let requested =
+            show_application_menu(ctx, &self.project_name, self.project_dirty, &availability)
+                .or_else(|| keyboard_command(ctx, &availability));
+        if let Some(command) = requested {
+            self.dispatch_app_command(command);
+        }
+        let project_title = format_project_title(&self.project_name, self.project_dirty);
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(format!(
+            "Arc — {project_title}"
+        )));
+
+        egui::TopBottomPanel::top("prototype-toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (tool, label) in [
                     (NavigationTool::Orbit, "Orbit  O"),
@@ -577,6 +620,12 @@ impl eframe::App for ArcApp {
                 if demo != self.demo {
                     self.switch_demo(demo);
                 }
+                ui.separator();
+                ui.label(
+                    RichText::new("EARLY PREVIEW  /  0.1")
+                        .small()
+                        .color(Color32::GRAY),
+                );
             });
             ui.add_space(4.0);
         });
@@ -668,6 +717,17 @@ impl eframe::App for ArcApp {
                     ui.label("M: activate Tape Measure");
                     ui.label("Tape Measure: select two visible source vertices");
                     ui.label("Model editing and file exchange follow later.");
+                });
+        }
+        if self.show_about {
+            egui::Window::new("About Arc")
+                .open(&mut self.show_about)
+                .resizable(false)
+                .collapsible(false)
+                .show(ctx, |ui| {
+                    ui.label(RichText::new("Arc").size(22.0).strong());
+                    ui.label("Architectural and object design environment");
+                    ui.label("Early preview 0.1 · Apache-2.0");
                 });
         }
         if let Some(error) = self.error.clone() {

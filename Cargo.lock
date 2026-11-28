@@ -91,6 +91,7 @@ dependencies = [
  "arc-geometry",
  "arc-scene",
  "arc-tools",
+ "arc-ui",
  "arc-viewport",
  "eframe",
  "glam",
@@ -127,6 +128,13 @@ dependencies = [
  "arc-document",
  "arc-geometry",
  "glam",
+]
+
+[[package]]
+name = "arc-ui"
+version = "0.1.0"
+dependencies = [
+ "egui",
 ]
 
 [[package]]
