@@ -2,7 +2,7 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, Shading with edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. Ribbon, Tape Measure, model placement, settings, and file operations below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, Shading with edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, and focal length. The Menu, customizable Toolbars, Panels, Tape Measure, model placement, settings, and file operations below still describe agreed future behavior.
 
 ## Running the prototype
 
@@ -46,11 +46,31 @@ Style customization is planned separately: per-style edge color and width, surfa
 
 Settings includes `Default Object Color` and `Default Background Color`, persisted across launches. Default object color applies to objects without an assigned material in Materials mode; changing it does not overwrite materials. Shading surfaces remain white. Background changes apply immediately in every style. Reset Defaults restores white and `#D9D9D9`.
 
-The planned Toolbar keeps registry-driven contents and four-side docking, while its interaction and compact icon grouping should feel close to SketchUp: clear active-tool state, separators, name/shortcut tooltips, configurable visibility, and temporary camera navigation that does not replace the active tool. Intentional differences from SketchUp will be documented. Drag its handle to dock at the top, bottom, left, or right **inside the application window**. It becomes vertical on the left and right; its position persists and commands that do not fit remain accessible through overflow.
+## Application interface
+
+The top Menu contains the Logo, active project name, and these menus:
+
+| Menu | Commands |
+|---|---|
+| File | New, Open, Save, Save As, Import, Export |
+| Edit | Undo, Redo, Copy, Cut, Paste, Paste in Place, Preferences |
+| Toolbars | Edit Toolbars |
+| Panels | Edit Panels |
+| Help | Help and product information commands; exact contents are defined with documentation delivery |
+
+Commands whose backend is not implemented remain visibly disabled. The project name reflects the active document and marks unsaved changes.
+
+`Copy` records the selected objects without changing the document. `Cut` records them and deletes them as one undoable command. `Paste` starts the same placement preview used for imported models; `Paste in Place` creates copies at the original world transforms. New copies receive new object IDs, Esc cancels placement without changing the document, and one completed Cut or Paste produces one Undo step.
+
+The immutable Main Toolbar is the complete tool catalog, grouped by category. Its tools cannot be added, removed, or reordered. A user may create several named Toolbars through `Toolbars > Edit Toolbars`. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping it outside every Toolbar removes it. The same registered tool may appear in several user Toolbars. Every tool button is a fixed, equal square size and shows its name and shortcut in a tooltip.
+
+A user Toolbar can float or dock inside the top, bottom, left, or right window edge. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge. Layout, visibility, order, and overflow persist. Active-tool state remains clear, and temporary camera navigation does not replace the active tool.
+
+Panels are narrow application windows with their own interfaces. They may float or dock only at the left or right edge; top, bottom, and viewport-center docking are not valid. Several Panels can share a side as tabs or a vertical arrangement. `Panels > Edit Panels` controls visibility and resets the Panel layout. Panel registration is separate from the tool registry.
 
 ## Tape Measure
 
-1. Select `Tape Measure` in the Ribbon.
+1. Select `Tape Measure` in a Toolbar.
 2. Hover over a visible vertex; highlighting indicates the snap target.
 3. Click the first vertex, then the second. A segment and distance in meters appear.
 4. The result remains until the next measurement or Esc; it is a temporary measurement, not a saved annotation.

@@ -33,6 +33,7 @@ Sizes: `S` small, `M` medium, `L` large, `XL` major milestone. Size is relative 
 | CORE-001 | P0 | M1 | TODO | L | Document model with stable IDs, B-rep/NURBS or mesh geometry, transforms, and materials; f64, meters, Z-up, and explicit tolerance. Document is UI/GPU-independent and retessellation preserves exact source geometry. | ENV-001 |
 | CORE-002 | P0 | M1 | TODO | M | Document commands and Undo/Redo; import, transform, and delete undo atomically, and a cancelled tool leaves no changes. | CORE-001 |
 | CORE-003 | P1 | M1 | TODO | L | Versioned native format with New/Open/Save/Save As; preserve geometry, transforms, materials, and camera. Use atomic writes, version checks, and an unsaved-close warning. | CORE-001, CORE-002 |
+| CORE-004 | P1 | M1 | TODO | M | Object clipboard commands for Copy, Cut, Paste, and Paste in Place. Preserve geometry, materials, hierarchy, and transforms while assigning new stable IDs. Copy does not mutate the document; Cut deletes atomically after copying; Paste starts a placement preview; Paste in Place retains source world transforms. Cancel leaves no changes and each completed Cut/Paste is one Undo step. | CORE-001, CORE-002, OBJ-001 |
 | OBJ-001 | P1 | M1 | TODO | M | Model selection and placement with working-plane preview, confirm/cancel, numeric Move/Rotate/Scale, and Delete. One completed gesture produces one Undo command. | CORE-002, API-001 |
 
 ## Rendering and materials
@@ -50,7 +51,7 @@ Sizes: `S` small, `M` medium, `L` large, `XL` major milestone. Size is relative 
 
 | ID | Priority | Stage | Status | Size | Task and acceptance | Dependencies |
 |---|---|---|---|---|---|---|
-| API-001 | P0 | M1 | TODO | M | Internal Rust tool registry, metadata, lifecycle, input, selection/snapping, preview, and document commands. An example tool registers without Ribbon-specific branches; UI and viewport input do not conflict. | CORE-001, CAM-001 |
+| API-001 | P0 | M1 | TODO | M | Internal Rust tool registry, metadata, lifecycle, input, selection/snapping, preview, and document commands. An example tool registers without Toolbar-specific branches; UI and viewport input do not conflict. | CORE-001, CAM-001 |
 | TOOL-001 | P0 | M1 | TODO | M | Tape Measure selects two vertices, highlights them, draws a segment, reports meters, and cancels with Esc. CAD uses topological vertices; meshes use source vertices, not tessellation samples. Verify transforms and occlusion. | API-001, VIEW-001 |
 | API-002 | P3 | Future | DEFERRED | L | External extensions with SDK versioning, isolation, permissions, and compatibility. Do not promise a stable Rust ABI in M1. | API-001 |
 
@@ -72,10 +73,11 @@ Tool delivery order: Tape Measure → Import → Export. Every adapter reports s
 
 | ID | Priority | Stage | Status | Size | Task and acceptance | Dependencies |
 |---|---|---|---|---|---|---|
-| UI-001 | P1 | M1 | TODO | M | English registry-driven Ribbon with drag docking to all four inner window edges, horizontal/vertical layout, overflow, and persisted position; verify resize and DPI behavior. | API-001 |
-| UI-002 | P2 | M1 | TODO | S | Settings for Default Object Color and Default Background Color with reset and persistence; apply immediately without overwriting assigned materials. | UI-001, MAT-001 |
+| UI-001 | P1 | M1 | TODO | M | English top Menu with Logo, active project name, and File/Edit/Toolbars/Panels/Help menus. File contains New, Open, Save, Save As, Import, Export; Edit contains Undo, Redo, Copy, Cut, Paste, Paste in Place, Preferences; Toolbars contains Edit Toolbars; Panels contains Edit Panels. Route entries through shared commands and show unavailable commands disabled rather than pretending they work. Verify keyboard operation, focus, DPI, and the unsaved-project marker. | ENV-001 |
+| UI-002 | P2 | M1 | TODO | S | Preferences for Default Object Color and Default Background Color with reset and persistence; apply immediately without overwriting assigned materials. | UI-001, MAT-001 |
 | UI-003 | P1 | M1 | TODO | M | Status bar, hints/shortcuts, errors, and progress/cancel. Text-field focus must not trigger tools. | UI-001, IO-001 |
-| UI-004 | P1 | M1 | TODO | M | Toolbar behavior close to SketchUp: compact icon groups and separators, clear active-tool state, name/shortcut tooltips, temporary navigation without replacing the active tool, configurable visibility, and docking. Contents remain registry-driven; document intentional differences. | API-001, UI-001, CAM-001 |
+| UI-004 | P1 | M1 | TODO | L | Multiple movable Toolbars with fixed, equal square tool buttons. The immutable Main Toolbar shows every registered tool grouped by category. Edit Toolbars creates, renames, deletes, shows, hides, and resets user Toolbars. Drag from Main copies a tool reference; drag within or between user Toolbars reorders/moves it; dropping outside a Toolbar removes it. User Toolbars can float or dock inside any of the four window edges, become vertical on left/right, support multiple bars per edge and overflow, and persist layout. Preserve active-tool state, name/shortcut tooltips, temporary navigation, DPI sizing, and registry-driven contents. | API-001, UI-001, CAM-001 |
+| UI-005 | P1 | M1 | TODO | L | Narrow application Panels with a registry, show/hide state, tabs, floating windows, and docking only at the left or right window edge. Edit Panels controls visibility and Reset Layout; multiple Panels may share either side, while top/bottom/viewport-center drops are rejected. Persist and validate layout, recover missing/renamed panel IDs safely, and verify resize/DPI. Prototype `egui_dock` 0.18.0 in two Arc-owned side hosts before pinning it; do not use the panel tree for Toolbars. | UI-001 |
 
 ## Future capabilities
 

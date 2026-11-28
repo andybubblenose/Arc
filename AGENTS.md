@@ -18,11 +18,11 @@
 - B-rep/NURBS and imported meshes are distinct geometry types. Tessellation is a derived rendering cache, not authoritative CAD data. Analytical planes are valid; do not force every surface into NURBS.
 - World calculations use f64, meters, a right-handed coordinate system, and Z up. Measurements and exports account for object transforms. Geometry tolerance is separate from UI rounding. Convert units and axes explicitly at format boundaries.
 - Isolate unsafe code and FFI. C++ exceptions must not cross into Rust; return explicit errors and document ownership and destruction. Long operations must not block the UI.
-- Initially, the API consists of internal Rust interfaces with no stable ABI promise. Register tools through metadata instead of tool-specific Ribbon branches.
+- Initially, the API consists of internal Rust interfaces with no stable ABI promise. Register tools through metadata instead of tool-specific Toolbar branches.
 
 ## Defaults
 
-- New project: a 0.5 m cube with its base on Z=0 and base center at the origin; white object (#FFFFFF), #D9D9D9 background, perspective view, and SketchUp navigation profile. The Ribbon docks inside any of the four window edges.
+- New project: a 0.5 m cube with its base on Z=0 and base center at the origin; white object (#FFFFFF), #D9D9D9 background, perspective view, and SketchUp navigation profile. The application has a top Menu, movable Toolbars that dock inside any of the four window edges, and narrow Panels that dock only to the left or right edge.
 - Wireframe shows all edges, Hidden Line hides occluded edges, and Shading shows white shaded surfaces with visible geometric edges. Geometric line weight is uniform in screen space; a surface must not cover half of its own edge. Material colors appear in a separate Materials mode. Display settings do not change geometry or assigned materials.
 - All application UI, code/API identifiers, `AGENTS.md`, and `TASKS.md` are English. Maintain guides in `docs/ru` and `docs/en`; `README.md` remains bilingual with equivalent English and Russian blocks, English first.
 

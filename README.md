@@ -6,14 +6,14 @@
 
 Arc is a desktop environment for architectural and object design using sketches, exact B-rep/NURBS geometry, and future geometric and analytical nodes.
 
-> **Status:** early Windows M1 prototype. It currently includes an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, edge-overlay Shading, standard views, and a wgpu/egui camera. Modeling tools, the dockable Toolbar, Import/Export, and an installer are not implemented yet.
+> **Status:** early Windows M1 prototype. It currently includes an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, edge-overlay Shading, standard views, and a wgpu/egui camera. The application Menu, customizable Toolbars, dockable Panels, modeling tools, Import/Export, and an installer are not implemented yet.
 
 ### First milestone
 
 Windows x64 · Rust + C++/Open CASCADE · wgpu · egui
 
 - A 3D viewport with a 0.5 m cube, SketchUp-style navigation, visual styles, and model placement.
-- A registry-driven dockable Toolbar, internal tool API, vertex-snapping Tape Measure, and OBJ/GLB Import and Export.
+- An English Menu, registry-driven customizable Toolbars, left/right dockable Panels, internal tool API, vertex-snapping Tape Measure, and OBJ/GLB Import and Export.
 - Project saving, Undo/Redo, and settings. 3DM, SKP, IFC, sketches, and nodes arrive in later milestones.
 
 ### Documentation
@@ -57,14 +57,14 @@ Original project materials are licensed under [Apache-2.0](LICENSE). Third-party
 
 Arc — настольная среда для архитектурного и предметного проектирования на основе эскизов, точной B-rep/NURBS-геометрии и будущих геометрических и аналитических узлов.
 
-> **Статус:** ранний Windows-прототип M1. Сейчас реализованы точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, Shading с рёбрами, стандартные виды и камера на wgpu/egui. Инструменты моделирования, закрепляемый Toolbar, Import/Export и установщик ещё не реализованы.
+> **Статус:** ранний Windows-прототип M1. Сейчас реализованы точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, Shading с рёбрами, стандартные виды и камера на wgpu/egui. Menu приложения, настраиваемые Toolbars, закрепляемые Panels, инструменты моделирования, Import/Export и установщик ещё не реализованы.
 
 ### Первый этап
 
 Windows x64 · Rust + C++/Open CASCADE · wgpu · egui
 
 - 3D-среда с кубом 0,5 м, управлением в стиле SketchUp, визуальными стилями и размещением моделей.
-- Registry-driven Toolbar с docking, внутренний API инструментов, рулетка с привязкой к вершинам, OBJ/GLB Import и Export.
+- Английское Menu, registry-driven настраиваемые Toolbars, Panels с docking слева/справа, внутренний API инструментов, рулетка с привязкой к вершинам, OBJ/GLB Import и Export.
 - Сохранение проекта, Undo/Redo и настройки. 3DM, SKP, IFC, эскизы и узлы вводятся поэтапно.
 
 ### Документация

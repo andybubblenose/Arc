@@ -11,7 +11,7 @@
 | Application | Rust | Ownership control and modularity; CAD library integration needs FFI |
 | Exact geometry | Open CASCADE, C++ adapter | Existing B-rep/NURBS, tessellation and operations; more complex builds, ownership and error handling |
 | GPU | wgpu | Portable graphics API; CAD styles, picking and rendering cache remain application work |
-| UI | egui with a native host | Suitable for Rust tool interfaces; Ribbon and docking need custom layout |
+| UI | egui with a native host; `egui_dock` 0.18.0 candidate for Panels | Built-in menus and drag-and-drop cover Menu/Toolbar composition; Panel docking is reusable, but Arc must enforce left/right-only hosts and validate persisted layouts |
 | 3DM | openNURBS, later | Geometry exchange without an installed Rhino dependency; not a complete modeling kernel |
 | IFC | IfcOpenShell, later | Existing IFC reading and geometry processing; needs alignment with document geometry and BIM structure |
 
@@ -20,7 +20,8 @@ The ENV-001 baseline is integrated and pinned: Rust 1.100.0 MSVC, OCCT 7.9.3, ef
 ## Modules and data
 
 ```text
-UI / Ribbon ──> ToolRegistry / active Tool ──> DocumentCommand
+Menu / Toolbars ──> ToolRegistry / active Tool ──> DocumentCommand
+Panels ───────────> PanelRegistry / panel state
 Input ────────> NavigationProfile ──────────> Camera
                          Document (IDs, geometry refs, transforms, materials)
                            │            │                │
@@ -32,6 +33,8 @@ Input ────────> NavigationProfile ──────────
 ```
 
 The document does not import UI/GPU types. B-rep/NURBS shapes and meshes retain source identity; geometry changes invalidate render caches. Snap vertices map to source geometry. Object IDs persist through transforms and saving; persistent edge/face references across topology changes need a separate future-node solution.
+
+The Menu dispatches shared application commands; unavailable commands are disabled. `ToolRegistry` is the immutable source of tool metadata, while `ToolbarLayout` stores only ordered tool IDs and docking state. Main Toolbar is a read-only catalog view; user Toolbars are editable views. `PanelRegistry` and persisted `PanelLayout` are separate because Panels contain interfaces rather than tools. The planned Panel prototype uses two Arc-owned side hosts around the viewport and `egui_dock` inside them; restored layouts are repaired so no Panel can occupy top, bottom, or viewport center. Toolbars use egui's built-in drag-and-drop instead of the panel docking tree.
 
 Calculations use meters, f64, and right-handed Z-up coordinates. GPU data can be camera-relative when needed without reducing document precision. Geometry-operation tolerance, tessellation quality, and dimension display rounding are separate parameters. Basic M1 measurement checks target an absolute tolerance of 1e-6 m; this is not a universal CAD-operation accuracy promise.
 
@@ -65,7 +68,7 @@ OBJ/GLB exporters account for world transforms and explicitly convert axes/units
 
 - CPU: 0.5 m cube edge, √0.75 m diagonal, zero measurement, rotation/translation/nonuniform scale, snapping and tolerances.
 - Integration: import → placement → Undo/Redo, OBJ/GLB scale/axis/color round trips, invalid files without scene changes, Save/Open and save failures.
-- UI: camera gestures, cancellation and focus loss, navigation between measurement clicks, styles, all four Ribbon positions, resize/DPI and persisted settings.
+- UI: camera gestures, cancellation and focus loss, navigation between measurement clicks, styles, keyboard Menu operation, Toolbar drag/reorder/remove and all four dock edges, Panel left/right-only docking, resize/DPI and persisted-layout recovery.
 - Implemented checks: `scripts/arc.ps1 fmt`, `clippy`, `test`, and `build`. Tests cover exact cube topology/volume, invalid FFI inputs, a rational NURBS surface, picking, camera math, input mappings, and offscreen cube/NURBS rendering through DirectX 12. Windows CI must receive the same dependencies as local builds.
 - Release: fixed performance fixture with GPU/CPU details, clean-Windows smoke test, dependency/DLL notices and working guides in both languages.
 

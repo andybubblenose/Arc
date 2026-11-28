@@ -8,7 +8,7 @@
 
 | Contract | Responsibility |
 |---|---|
-| `ToolDescriptor` | Unique ID, English label, Ribbon group, icon, hint, shortcut, availability condition |
+| `ToolDescriptor` | Unique ID, English label, catalog category, icon, hint, shortcut, availability condition |
 | `ToolRegistry` | Registration, duplicate ID detection, available-tool enumeration |
 | `Tool` | Activation, input handling, temporary preview, cancellation, deactivation |
 | `ToolContext` | Document reads, selection, snapping, camera, command dispatch; no direct mutable GPU/kernel access |
@@ -23,7 +23,7 @@
 
 Window input → UI focus → navigation handler → active tool. UI controls consume their own input; text entry does not trigger tool shortcuts. A navigation gesture captures input until release, temporarily suspends the tool, then returns control. Losing window focus releases input capture; unfinished document operations are not committed.
 
-A tool reads the document and creates a preview. Confirm submits one command or transaction; Cancel clears the preview. The Ribbon is built from `ToolDescriptor` without individual tool logic. Import first produces a temporary adapter result, then places and applies it as one command.
+A tool reads the document and creates a preview. Confirm submits one command or transaction; Cancel clears the preview. The immutable Main Toolbar and user Toolbars are built from `ToolDescriptor` without individual tool logic. Import first produces a temporary adapter result, then places and applies it as one command.
 
 ## Example: Tape Measure
 
