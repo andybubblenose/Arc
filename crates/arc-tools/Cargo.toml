@@ -1,0 +1,10 @@
+[package]
+name = "arc-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+arc-document = { path = "../arc-document" }
+glam.workspace = true

@@ -44,11 +44,19 @@ pub struct CommandHistory {
 impl CommandHistory {
     pub fn execute(
         &mut self,
-        mut command: impl DocumentCommand + 'static,
+        command: impl DocumentCommand + 'static,
+        document: &mut Document,
+    ) -> Result<(), CommandError> {
+        self.execute_boxed(Box::new(command), document)
+    }
+
+    pub fn execute_boxed(
+        &mut self,
+        mut command: Box<dyn DocumentCommand>,
         document: &mut Document,
     ) -> Result<(), CommandError> {
         command.execute(document)?;
-        self.undo.push(Box::new(command));
+        self.undo.push(command);
         self.redo.clear();
         Ok(())
     }

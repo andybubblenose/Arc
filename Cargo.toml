@@ -2,6 +2,7 @@
 members = [
     "crates/arc-geometry",
     "crates/arc-document",
+    "crates/arc-tools",
     "crates/arc-scene",
     "crates/arc-viewport",
     "crates/arc-app",

@@ -2,19 +2,19 @@
 
 [Русский](../ru/api.md) · [Home](../../README.md)
 
-**Status:** the tool registry and tool lifecycle are not implemented. The internal `DocumentCommand`/`CommandHistory` foundation and reversible transform, group insert/import, and group delete commands are implemented in `arc-document`; the Tape Measure example below remains pseudocode. In M1, tools compile with the application. Stable ABI, DLL loading, and external script execution are outside M1.
+**Status:** the internal tool foundation is implemented in `arc-tools`: validated registry metadata and factories, lifecycle control, input-priority routing, selection and snapping contracts, renderer-independent previews, and a queue for confirmed `DocumentCommand` edits. Reversible command history is implemented in `arc-document`. Tape Measure, concrete vertex search, preview rendering, and application UI wiring are not implemented yet; the example below remains behavioral pseudocode. In M1, tools compile with the application. Stable ABI, DLL loading, and external script execution are outside M1.
 
 ## Boundaries
 
 | Contract | Responsibility |
 |---|---|
-| `ToolDescriptor` | Unique ID, English label, catalog category, icon, hint, shortcut, availability condition |
-| `ToolRegistry` | Registration, duplicate ID detection, available-tool enumeration |
-| `Tool` | Activation, input handling, temporary preview, cancellation, deactivation |
-| `ToolContext` | Document reads, selection, snapping, camera, command dispatch; no direct mutable GPU/kernel access |
-| `SnapService` | Vertex search accounting for viewport, DPI, visibility, geometry type, world transform |
+| `ToolDescriptor` | Implemented unique ID, English label, catalog category, icon, hint, shortcut, availability condition |
+| `ToolRegistry` | Implemented stable registration order, duplicate ID detection, metadata enumeration, and factory lookup |
+| `Tool` / `ToolController` | Implemented activation, input handling, temporary navigation suspension, cancellation, safe error cleanup, and deactivation |
+| `ToolContext` | Implemented document/selection reads, snapping access, preview output, and command dispatch; pointer events carry viewport rays and no mutable GPU/kernel access is exposed |
+| `SnapService` | Implemented contract for vertex search accounting for viewport, DPI, visibility, geometry type, and world transform; the concrete search follows in TOOL-001 |
 | `DocumentCommand` / `CommandHistory` | Implemented atomic document modification and Undo/Redo; errors leave the document unchanged and a new edit clears Redo |
-| `PreviewOverlay` | Temporary lines, markers and labels cleared on completion/cancellation |
+| `PreviewOverlay` | Implemented renderer-independent temporary lines, markers, and labels cleared on completion/cancellation |
 | `CameraAction` / `NavigationProfile` | Independent Orbit/Pan/Zoom/SetFocalLength actions and input bindings |
 | `FormatAdapter` | Capabilities, import/export preparation, diagnostics, loss reporting |
 | `GeometryBackend` | Exact shape creation/storage, topological vertices, tessellation, serialization through the OCCT adapter |
@@ -61,4 +61,4 @@ Tape Measure does not modify the document or create Undo commands. If the docume
 
 A tool error clears previews, returns the application to a safe inactive state, and displays a message. FFI errors become structured results; handle ownership remains within the adapter. Heavy operations use job IDs, progress and cancellation; stale results must not be applied to a changed document without revision validation.
 
-During API-001, turn the remaining tool contracts into concrete Rust types, test registration, cancellation and input routing, and replace the pseudocode with a compilable example. Future nodes should submit the same document commands rather than simulate UI clicks.
+API-001 is implemented and tested in [`arc-tools`](../../crates/arc-tools/src/lib.rs). Its example test registers a tool through metadata without Toolbar-specific branches and verifies lifecycle, temporary navigation, cancellation, error cleanup, input priority, selection pruning, and queued command execution. TOOL-001 will supply the concrete vertex snap search and Tape Measure behavior; DOC-001 will replace the behavioral pseudocode with a focused public example when that tool exists. Future nodes should submit the same document commands rather than simulate UI clicks.
