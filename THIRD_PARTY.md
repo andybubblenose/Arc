@@ -11,6 +11,7 @@ EN: Arc's Apache-2.0 license applies to original code. These components retain t
 | jemalloc | Official OCCT 7.9.3 runtime bundle | BSD-style; `share/jemalloc/copyright` in the runtime archive | [Source](https://github.com/jemalloc/jemalloc) |
 | eframe / egui / egui-wgpu | 0.33.3 | MIT OR Apache-2.0 | [Source](https://github.com/emilk/egui/tree/0.33.3) |
 | wgpu | 27.0.1 | MIT OR Apache-2.0 | [Source](https://github.com/gfx-rs/wgpu) |
+| lyon_tessellation | 1.0.23 | MIT OR Apache-2.0 | [Source](https://github.com/nical/lyon) |
 | glam | 0.30.9 | MIT OR Apache-2.0 | [Source](https://github.com/bitshifter/glam-rs) |
 | bytemuck | 1.24.0 | Zlib OR Apache-2.0 OR MIT | [Source](https://github.com/Lokathor/bytemuck) |
 | cc | 1.2.49 | MIT OR Apache-2.0 | [Source](https://github.com/rust-lang/cc-rs) |

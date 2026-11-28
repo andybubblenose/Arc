@@ -8,6 +8,10 @@
 #include <GProp_GProps.hxx>
 #include <Geom_BSplineSurface.hxx>
 #include <GCPnts_QuasiUniformDeflection.hxx>
+#include <HLRAlgo_EdgeIterator.hxx>
+#include <HLRAlgo_EdgeStatus.hxx>
+#include <HLRAlgo_Projector.hxx>
+#include <HLRBRep_PolyAlgo.hxx>
 #include <Poly_Triangulation.hxx>
 #include <Standard_Failure.hxx>
 #include <Standard_Version.hxx>
@@ -20,6 +24,9 @@
 #include <TopTools_IndexedMapOfShape.hxx>
 #include <TopoDS.hxx>
 #include <TopoDS_Shape.hxx>
+#include <gp_Ax2.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Vec.hxx>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -35,6 +42,7 @@ struct ArcShape {
     std::vector<ArcPoint> edge_lines;
     std::vector<ArcPoint> vertices;
 };
+struct ArcLineSet { std::vector<ArcPoint> points; };
 static thread_local char last_error[1024] = {};
 static void error(const char* message) noexcept {
     std::snprintf(last_error, sizeof(last_error), "%s", message ? message : "Unknown geometry error");
@@ -95,6 +103,15 @@ template <typename F> static ArcShape* guarded(F create) noexcept {
     return nullptr;
 }
 
+template <typename F> static ArcLineSet* guarded_lines(F create) noexcept {
+    last_error[0] = '\0';
+    try { return create(); }
+    catch (const Standard_Failure& e) { error(e.GetMessageString()); }
+    catch (const std::exception& e) { error(e.what()); }
+    catch (...) { error("Unknown C++ exception"); }
+    return nullptr;
+}
+
 extern "C" {
 const char* arc_occt_version() noexcept { return OCC_VERSION_COMPLETE; }
 const char* arc_last_error() noexcept { return last_error; }
@@ -126,7 +143,79 @@ ArcShape* arc_make_nurbs_patch() noexcept {
     });
 }
 
+ArcLineSet* arc_visible_edge_lines(
+    const ArcShape* shape,
+    double eye_x, double eye_y, double eye_z,
+    double target_x, double target_y, double target_z,
+    double up_x, double up_y, double up_z,
+    bool perspective) noexcept {
+    return guarded_lines([&]() {
+        if (!shape) throw std::invalid_argument("Shape is null");
+        const gp_Pnt eye(eye_x, eye_y, eye_z);
+        const gp_Pnt target(target_x, target_y, target_z);
+        const gp_Vec forward(eye, target);
+        const gp_Vec up(up_x, up_y, up_z);
+        if (forward.SquareMagnitude() < 1e-18 || up.SquareMagnitude() < 1e-18)
+            throw std::invalid_argument("Invalid camera vectors");
+        const gp_Vec right = forward.Crossed(up);
+        if (right.SquareMagnitude() < 1e-18)
+            throw std::invalid_argument("Camera up is parallel to view direction");
+
+        // HLR projects along Ax2 Z toward the projection plane; therefore the
+        // direction matches the camera's eye-to-target direction.
+        const gp_Ax2 view(target, gp_Dir(forward), gp_Dir(right));
+        const double focus = eye.Distance(target);
+        const HLRAlgo_Projector projector = perspective
+            ? HLRAlgo_Projector(view, focus)
+            : HLRAlgo_Projector(view);
+
+        Handle(HLRBRep_PolyAlgo) algorithm = new HLRBRep_PolyAlgo();
+        algorithm->Load(shape->shape);
+        algorithm->Projector(projector);
+        algorithm->Update();
+
+        auto result = std::make_unique<ArcLineSet>();
+        algorithm->InitHide();
+        while (algorithm->MoreHide()) {
+            TopoDS_Shape source;
+            Standard_Boolean regular1 = false;
+            Standard_Boolean regularN = false;
+            Standard_Boolean outline = false;
+            Standard_Boolean internal = false;
+            HLRAlgo_EdgeStatus status;
+            const auto& segment = algorithm->Hide(
+                status, source, regular1, regularN, outline, internal);
+            // Match OCCT's visible sharp/outline extraction filter. Internal
+            // triangulation and smooth/sewn edges are not geometric outlines.
+            if (!internal && (!regular1 || outline)) {
+                HLRAlgo_EdgeIterator intervals;
+                for (intervals.InitVisible(status); intervals.MoreVisible(); intervals.NextVisible()) {
+                    Standard_Real start = 0.0;
+                    Standard_Real end = 0.0;
+                    Standard_ShortReal start_tolerance = 0.0f;
+                    Standard_ShortReal end_tolerance = 0.0f;
+                    intervals.Visible(start, start_tolerance, end, end_tolerance);
+                    const gp_XYZ delta = segment.Pnt2 - segment.Pnt1;
+                    result->points.push_back(point(gp_Pnt(segment.Pnt1 + start * delta)));
+                    result->points.push_back(point(gp_Pnt(segment.Pnt1 + end * delta)));
+                }
+            }
+            algorithm->NextHide();
+        }
+        if (result->points.empty())
+            throw std::runtime_error("OCCT hidden-line removal produced no visible edges");
+        return result.release();
+    });
+}
+
 void arc_shape_free(ArcShape* shape) noexcept { delete shape; }
+void arc_line_set_free(ArcLineSet* lines) noexcept { delete lines; }
+std::size_t arc_line_set_point_count(const ArcLineSet* lines) noexcept {
+    return lines ? lines->points.size() : 0;
+}
+const ArcPoint* arc_line_set_points(const ArcLineSet* lines) noexcept {
+    return lines ? lines->points.data() : nullptr;
+}
 std::size_t arc_triangle_point_count(const ArcShape* shape) noexcept { return shape->triangles.size(); }
 const ArcPoint* arc_triangle_points(const ArcShape* shape) noexcept { return shape->triangles.data(); }
 std::size_t arc_edge_line_point_count(const ArcShape* shape) noexcept { return shape->edge_lines.size(); }

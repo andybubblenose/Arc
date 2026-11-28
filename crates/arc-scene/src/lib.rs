@@ -68,6 +68,28 @@ impl Scene {
             .min_by(f64::total_cmp)
             .map(|distance| origin + direction * distance)
     }
+    /// Visible topological edge portions classified by OCCT for this view.
+    pub fn visible_edge_lines(
+        &self,
+        eye: DVec3,
+        target: DVec3,
+        up: DVec3,
+        perspective: bool,
+    ) -> Result<Vec<DVec3>, GeometryError> {
+        let to_point = |point: DVec3| Point3 {
+            x: point.x,
+            y: point.y,
+            z: point.z,
+        };
+        self.shape
+            .visible_edge_line_points(to_point(eye), to_point(target), to_point(up), perspective)
+            .map(|points| {
+                points
+                    .into_iter()
+                    .map(|point| DVec3::new(point.x, point.y, point.z))
+                    .collect()
+            })
+    }
 }
 fn ray_triangle(origin: DVec3, direction: DVec3, a: DVec3, b: DVec3, c: DVec3) -> Option<f64> {
     let e1 = b - a;

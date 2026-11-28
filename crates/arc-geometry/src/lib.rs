@@ -19,7 +19,23 @@ unsafe extern "C" {
     fn arc_last_error() -> *const c_char;
     fn arc_make_box(side: f64) -> *mut c_void;
     fn arc_make_nurbs_patch() -> *mut c_void;
+    fn arc_visible_edge_lines(
+        shape: *const c_void,
+        eye_x: f64,
+        eye_y: f64,
+        eye_z: f64,
+        target_x: f64,
+        target_y: f64,
+        target_z: f64,
+        up_x: f64,
+        up_y: f64,
+        up_z: f64,
+        perspective: bool,
+    ) -> *mut c_void;
     fn arc_shape_free(shape: *mut c_void);
+    fn arc_line_set_free(lines: *mut c_void);
+    fn arc_line_set_point_count(lines: *const c_void) -> usize;
+    fn arc_line_set_points(lines: *const c_void) -> *const Point3;
     fn arc_triangle_point_count(shape: *const c_void) -> usize;
     fn arc_triangle_points(shape: *const c_void) -> *const Point3;
     fn arc_edge_line_point_count(shape: *const c_void) -> usize;
@@ -118,6 +134,40 @@ impl Shape {
             Err(last_error())
         }
     }
+    /// Visible portions of topological edges, classified by OCCT's polygonal
+    /// hidden-line-removal algorithm for the supplied camera.
+    pub fn visible_edge_line_points(
+        &self,
+        eye: Point3,
+        target: Point3,
+        up: Point3,
+        perspective: bool,
+    ) -> Result<Vec<Point3>, GeometryError> {
+        // SAFETY: all values are copied into OCCT. The returned allocation has
+        // a matching destroy function and is copied before it is released.
+        let raw = unsafe {
+            arc_visible_edge_lines(
+                self.handle.as_ptr(),
+                eye.x,
+                eye.y,
+                eye.z,
+                target.x,
+                target.y,
+                target.z,
+                up.x,
+                up.y,
+                up.z,
+                perspective,
+            )
+        };
+        let handle = NonNull::new(raw).ok_or_else(last_error)?;
+        let len = unsafe { arc_line_set_point_count(handle.as_ptr()) };
+        let points = unsafe {
+            std::slice::from_raw_parts(arc_line_set_points(handle.as_ptr()), len).to_vec()
+        };
+        unsafe { arc_line_set_free(handle.as_ptr()) };
+        Ok(points)
+    }
 }
 impl Drop for Shape {
     fn drop(&mut self) {
@@ -163,5 +213,58 @@ mod tests {
                 .all(|p| p.x.is_finite() && p.y.is_finite() && p.z.is_finite())
         );
         assert!(patch.triangle_points().iter().any(|p| p.z > 0.1));
+    }
+    #[test]
+    fn occt_hlr_returns_visible_cube_edge_segments() {
+        let cube = Shape::cube(0.5).unwrap();
+        let front = cube
+            .visible_edge_line_points(
+                Point3 {
+                    x: 0.0,
+                    y: -2.0,
+                    z: 0.25,
+                },
+                Point3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.25,
+                },
+                Point3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 1.0,
+                },
+                true,
+            )
+            .unwrap();
+        assert_eq!(front.len(), 8, "only the four front edges are visible");
+        let lines = cube
+            .visible_edge_line_points(
+                Point3 {
+                    x: 1.4,
+                    y: -1.8,
+                    z: 1.3,
+                },
+                Point3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 0.25,
+                },
+                Point3 {
+                    x: 0.0,
+                    y: 0.0,
+                    z: 1.0,
+                },
+                true,
+            )
+            .unwrap();
+        assert!(!lines.is_empty());
+        assert_eq!(lines.len() % 2, 0);
+        assert!(
+            lines
+                .iter()
+                .all(|point| { point.x.is_finite() && point.y.is_finite() && point.z.is_finite() })
+        );
+        assert!(lines.len() < cube.edge_line_points().len());
     }
 }

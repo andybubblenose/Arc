@@ -26,6 +26,7 @@ fn main() {
         root.join("win64/vc14/lib").display()
     );
     for lib in [
+        "TKHLR",
         "TKMesh",
         "TKPrim",
         "TKTopAlgo",

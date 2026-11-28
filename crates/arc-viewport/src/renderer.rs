@@ -6,6 +6,13 @@ use eframe::{
     egui_wgpu::RenderState,
     wgpu::{self, util::DeviceExt},
 };
+use lyon_tessellation::{
+    LineCap, StrokeOptions, StrokeTessellator,
+    geometry_builder::{BuffersBuilder, VertexBuffers},
+    math::point,
+    path::Path,
+};
+use std::collections::HashSet;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -16,19 +23,16 @@ struct Vertex {
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct EdgeInstance {
-    start: [f32; 3],
-    end: [f32; 3],
+struct GpuStrokeVertex {
+    position: [f32; 2],
     color: [f32; 3],
-    _padding: f32,
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 struct Uniforms {
     view_projection: [[f32; 4]; 4],
     viewport_size: [f32; 2],
-    edge_width_pixels: f32,
-    _padding: f32,
+    _padding: [f32; 2],
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,16 +59,14 @@ pub struct ViewportRenderer {
     shading_pipeline: wgpu::RenderPipeline,
     hidden_line_surface_pipeline: wgpu::RenderPipeline,
     visible_line_pipeline: wgpu::RenderPipeline,
-    visible_edge_pipeline: wgpu::RenderPipeline,
-    wire_edge_pipeline: wgpu::RenderPipeline,
+    stroke_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
-    depth_layout: wgpu::BindGroupLayout,
-    depth_bind_group: wgpu::BindGroup,
     vertices: wgpu::Buffer,
     vertex_count: u32,
-    edges: wgpu::Buffer,
-    edge_count: u32,
+    stroke_vertices: wgpu::Buffer,
+    stroke_indices: wgpu::Buffer,
+    stroke_index_count: u32,
     grid: wgpu::Buffer,
     grid_count: u32,
     size: [u32; 2],
@@ -107,30 +109,12 @@ impl ViewportRenderer {
                 resource: uniform.as_entire_binding(),
             }],
         });
-        let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("Viewport depth layout"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
         let surface_pipeline_layout =
             device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                 label: Some("Viewport surface layout"),
                 bind_group_layouts: &[&layout],
                 push_constant_ranges: &[],
             });
-        let edge_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Viewport edge layout"),
-            bind_group_layouts: &[&layout, &depth_layout],
-            push_constant_ranges: &[],
-        });
         let make_pipeline = |label, topology, fragment, depth_write, depth_compare, depth_bias| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some(label), layout: Some(&surface_pipeline_layout),
@@ -178,51 +162,52 @@ impl ViewportRenderer {
                 clamp: 0.0,
             },
         );
-        let make_edge_pipeline = |label, fragment| {
-            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-                label: Some(label),
-                layout: Some(&edge_pipeline_layout),
-                vertex: wgpu::VertexState {
-                    module: &shader,
-                    entry_point: Some("vs_edge"),
-                    compilation_options: Default::default(),
-                    buffers: &[wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<EdgeInstance>() as u64,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &wgpu::vertex_attr_array![
-                            0 => Float32x3,
-                            1 => Float32x3,
-                            2 => Float32x3
-                        ],
-                    }],
-                },
-                fragment: Some(wgpu::FragmentState {
-                    module: &shader,
-                    entry_point: Some(fragment),
-                    compilation_options: Default::default(),
-                    targets: &[Some(wgpu::ColorTargetState {
-                        format: wgpu::TextureFormat::Rgba8Unorm,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                        write_mask: wgpu::ColorWrites::ALL,
-                    })],
-                }),
-                primitive: wgpu::PrimitiveState {
-                    topology: wgpu::PrimitiveTopology::TriangleList,
-                    cull_mode: None,
-                    ..Default::default()
-                },
-                depth_stencil: None,
-                multisample: Default::default(),
-                multiview: None,
-                cache: None,
-            })
-        };
-        let visible_edge_pipeline =
-            make_edge_pipeline("Depth-sampled constant-width edges", "fs_edge_visible");
-        let wire_edge_pipeline =
-            make_edge_pipeline("Unoccluded constant-width edges", "fs_edge_wire");
+        let stroke_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Lyon screen-space edge strokes"),
+            layout: Some(&surface_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_stroke"),
+                compilation_options: Default::default(),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<GpuStrokeVertex>() as u64,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x2, 1 => Float32x3],
+                }],
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_stroke"),
+                compilation_options: Default::default(),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                cull_mode: None,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
         let (vertices, vertex_count) = Self::mesh_buffer(device, scene);
-        let (edges, edge_count) = Self::edge_buffer(device, scene);
+        let stroke_vertices = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Empty stroke vertices"),
+            size: 4,
+            usage: wgpu::BufferUsages::VERTEX,
+            mapped_at_creation: false,
+        });
+        let stroke_indices = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("Empty stroke indices"),
+            size: 4,
+            usage: wgpu::BufferUsages::INDEX,
+            mapped_at_creation: false,
+        });
         let mut lines = Vec::new();
         let mut line = |a: [f32; 3], b: [f32; 3], color| {
             for position in [a, b] {
@@ -250,7 +235,6 @@ impl ViewportRenderer {
             usage: wgpu::BufferUsages::VERTEX,
         });
         let (color_texture, color, depth) = Self::targets(device, [1, 1]);
-        let depth_bind_group = Self::depth_bind_group(device, &depth_layout, &depth);
         let texture_id = state.renderer.write().register_native_texture(
             device,
             &color,
@@ -261,16 +245,14 @@ impl ViewportRenderer {
             shading_pipeline,
             hidden_line_surface_pipeline,
             visible_line_pipeline,
-            visible_edge_pipeline,
-            wire_edge_pipeline,
+            stroke_pipeline,
             uniform,
             bind_group,
-            depth_layout,
-            depth_bind_group,
             vertices,
             vertex_count,
-            edges,
-            edge_count,
+            stroke_vertices,
+            stroke_indices,
+            stroke_index_count: 0,
             grid,
             grid_count,
             size: [1, 1],
@@ -308,31 +290,98 @@ impl ViewportRenderer {
             vertices.len() as u32,
         )
     }
-    fn edge_buffer(device: &wgpu::Device, scene: &Scene) -> (wgpu::Buffer, u32) {
-        let vertices: Vec<_> = scene
-            .edge_lines
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|segment| EdgeInstance {
-                start: segment[0].as_vec3().to_array(),
-                end: segment[1].as_vec3().to_array(),
-                color: [0.12; 3],
-                _padding: 0.0,
-            })
-            .collect();
-        (
-            device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("OCCT topological edges"),
-                contents: bytemuck::cast_slice(&vertices),
-                usage: wgpu::BufferUsages::VERTEX,
-            }),
-            vertices.len() as u32,
-        )
-    }
     pub fn set_scene(&mut self, scene: &Scene) {
         (self.vertices, self.vertex_count) = Self::mesh_buffer(&self.state.device, scene);
-        (self.edges, self.edge_count) = Self::edge_buffer(&self.state.device, scene);
+    }
+
+    fn rebuild_strokes(
+        &mut self,
+        camera: &Camera,
+        scene: &Scene,
+        size: [u32; 2],
+        style: VisualStyle,
+    ) {
+        let lines = match style {
+            VisualStyle::Wireframe => scene.edge_lines.clone(),
+            VisualStyle::HiddenLine | VisualStyle::Shading => scene
+                .visible_edge_lines(camera.eye, camera.target, camera.up(), !camera.orthographic)
+                .unwrap_or_default(),
+        };
+        let matrix = camera.matrix(size[0] as f64 / size[1] as f64, scene.bounds);
+        let mut unique = HashSet::new();
+        let mut projected = Vec::new();
+        for segment in lines.as_chunks::<2>().0 {
+            let to_screen = |world| {
+                let ndc = matrix.project_point3(world);
+                [
+                    ((ndc.x * 0.5 + 0.5) * f64::from(size[0])) as f32,
+                    ((0.5 - ndc.y * 0.5) * f64::from(size[1])) as f32,
+                ]
+            };
+            let start = to_screen(segment[0]);
+            let end = to_screen(segment[1]);
+            if !start.into_iter().chain(end).all(f32::is_finite) {
+                continue;
+            }
+            let quantize = |point: [f32; 2]| {
+                (
+                    (point[0] * 32.0).round() as i32,
+                    (point[1] * 32.0).round() as i32,
+                )
+            };
+            let mut key = [quantize(start), quantize(end)];
+            if key[1] < key[0] {
+                key.swap(0, 1);
+            }
+            if key[0] != key[1] && unique.insert(key) {
+                projected.push((start, end));
+            }
+        }
+        let mut geometry: VertexBuffers<GpuStrokeVertex, u32> = VertexBuffers::new();
+        let mut tessellator = StrokeTessellator::new();
+        let options = StrokeOptions::default()
+            .with_line_width(2.0)
+            .with_line_cap(LineCap::Butt);
+        for (start, end) in projected {
+            let mut path = Path::builder();
+            path.begin(point(start[0], start[1]));
+            path.line_to(point(end[0], end[1]));
+            path.end(false);
+            let path = path.build();
+            tessellator
+                .tessellate_path(
+                    &path,
+                    &options,
+                    &mut BuffersBuilder::new(
+                        &mut geometry,
+                        |vertex: lyon_tessellation::StrokeVertex| GpuStrokeVertex {
+                            position: [vertex.position().x, vertex.position().y],
+                            color: [0.12; 3],
+                        },
+                    ),
+                )
+                .expect("a two-point stroke must tessellate");
+        }
+        self.stroke_index_count = geometry.indices.len() as u32;
+        if geometry.vertices.is_empty() {
+            return;
+        }
+        self.stroke_vertices =
+            self.state
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Lyon edge stroke vertices"),
+                    contents: bytemuck::cast_slice(&geometry.vertices),
+                    usage: wgpu::BufferUsages::VERTEX,
+                });
+        self.stroke_indices =
+            self.state
+                .device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("Lyon edge stroke indices"),
+                    contents: bytemuck::cast_slice(&geometry.indices),
+                    usage: wgpu::BufferUsages::INDEX,
+                });
     }
     fn targets(
         device: &wgpu::Device,
@@ -368,20 +417,6 @@ impl ViewportRenderer {
         .create_view(&Default::default());
         (color_texture, color, depth)
     }
-    fn depth_bind_group(
-        device: &wgpu::Device,
-        layout: &wgpu::BindGroupLayout,
-        depth: &wgpu::TextureView,
-    ) -> wgpu::BindGroup {
-        device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("Viewport depth bind group"),
-            layout,
-            entries: &[wgpu::BindGroupEntry {
-                binding: 0,
-                resource: wgpu::BindingResource::TextureView(depth),
-            }],
-        })
-    }
     pub fn render(
         &mut self,
         camera: &Camera,
@@ -394,8 +429,6 @@ impl ViewportRenderer {
         let size = [size[0].clamp(1, max), size[1].clamp(1, max)];
         if self.size != size {
             (self.color_texture, self.color, self.depth) = Self::targets(&self.state.device, size);
-            self.depth_bind_group =
-                Self::depth_bind_group(&self.state.device, &self.depth_layout, &self.depth);
             self.size = size;
             self.state
                 .renderer
@@ -413,12 +446,12 @@ impl ViewportRenderer {
                 .as_mat4()
                 .to_cols_array_2d(),
             viewport_size: [size[0] as f32, size[1] as f32],
-            edge_width_pixels: 1.5,
-            _padding: 0.0,
+            _padding: [0.0; 2],
         };
         self.state
             .queue
             .write_buffer(&self.uniform, 0, bytemuck::bytes_of(&uniforms));
+        self.rebuild_strokes(camera, scene, size, style);
         let mut encoder =
             self.state
                 .device
@@ -475,7 +508,7 @@ impl ViewportRenderer {
         }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("Analytic edge overlay"),
+                label: Some("OCCT HLR and lyon edge overlay"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: &self.color,
                     depth_slice: None,
@@ -490,13 +523,10 @@ impl ViewportRenderer {
                 occlusion_query_set: None,
             });
             pass.set_bind_group(0, &self.bind_group, &[]);
-            pass.set_bind_group(1, &self.depth_bind_group, &[]);
-            pass.set_pipeline(match style {
-                VisualStyle::Wireframe => &self.wire_edge_pipeline,
-                VisualStyle::HiddenLine | VisualStyle::Shading => &self.visible_edge_pipeline,
-            });
-            pass.set_vertex_buffer(0, self.edges.slice(..));
-            pass.draw(0..6, 0..self.edge_count);
+            pass.set_pipeline(&self.stroke_pipeline);
+            pass.set_vertex_buffer(0, self.stroke_vertices.slice(..));
+            pass.set_index_buffer(self.stroke_indices.slice(..), wgpu::IndexFormat::Uint32);
+            pass.draw_indexed(0..self.stroke_index_count, 0, 0..1);
         }
         self.state.queue.submit([encoder.finish()]);
         self.texture_id
@@ -631,11 +661,11 @@ mod tests {
         };
         let cube = Scene::cube().unwrap();
         let mut viewport = ViewportRenderer::new(state, &cube);
-        assert_eq!(viewport.edge_count, 12);
         let mut camera = Camera::default();
         camera.fit(cube.bounds, 1.0);
         for style in VisualStyle::ALL {
             viewport.render(&camera, &cube, [128, 128], style, true);
+            assert!(viewport.stroke_index_count > 0);
         }
 
         let image_size = [256, 256];

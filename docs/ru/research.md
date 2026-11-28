@@ -23,6 +23,14 @@ MMB — средняя кнопка, RMB — правая. Таблица опи
 - [Truck](https://github.com/ricosjp/truck): Rust CAD kernel, кандидат для сравнения. Наш выбор OCCT обусловлен задачами точного CAD и дальнейших интеграций; это архитектурное решение, а не результат сравнительного benchmark.
 - [wgpu](https://github.com/gfx-rs/wgpu): графический API, не CAD-движок. [egui](https://github.com/emilk/egui): UI на Rust; готовый специализированный архитектурный Ribbon не предполагается.
 
+## Решение для отображения рёбер
+
+- [Hidden Line Removal в OCCT](https://github.com/Open-Cascade-SAS/OCCT/blob/master/dox/user_guides/modeling_algos/modeling_algos.md#hidden-line-removal) содержит точный и полигональный алгоритмы. Для интерактивных видимых интервалов Arc использует `HLRBRep_PolyAlgo`; точный `HLRBRep_Algo` остаётся вариантом для будущих чертежей и экспорта.
+- [`lyon_tessellation::StrokeTessellator`](https://docs.rs/lyon_tessellation/latest/lyon_tessellation/struct.StrokeTessellator.html) превращает пути в полосы треугольников и поддерживает толщину, окончания, стыки и допуск. Arc применяет его после проецирования камерой, поэтому вес задаётся в экранных пикселях.
+- Официальный устаревший [пример линий wgpu с MSAA](https://github.com/gfx-rs/wgpu-rs/blob/master/examples/msaa-line/main.rs) подтверждает простой вариант `LineList` + MSAA. Он не даёт переносимой настраиваемой толщины, поэтому native lines остаются для сетки, но не для геометрических рёбер.
+
+Эта комбинация заменяет экспериментальные depth bias и выборку depth texture. Недостаток — CPU-расчёт HLR при изменении камеры; до заявлений о работе с крупными моделями нужны кеширование и отменяемый фоновый пересчёт.
+
 ## Форматы
 
 - [openNURBS](https://developer.rhino3d.com/guides/opennurbs/what-is-opennurbs/) читает/пишет 3DM. В официальных ограничениях перечислены отсутствующие пересечения, meshing, boolean и другие операции. Нельзя использовать его как замену OCCT.

@@ -11,6 +11,7 @@ glam.workspace = true
 eframe.workspace = true
 wgpu.workspace = true
 bytemuck.workspace = true
+lyon_tessellation.workspace = true
 
 [dev-dependencies]
 pollster.workspace = true

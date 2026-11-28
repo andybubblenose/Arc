@@ -23,6 +23,14 @@ The archived Rhino source may move; the current entry point is [Rhino 8 Pan](htt
 - [Truck](https://github.com/ricosjp/truck): a Rust CAD kernel considered as an alternative. Our OCCT choice follows exact-CAD and future integration needs; it is an architectural decision, not a comparative benchmark result.
 - [wgpu](https://github.com/gfx-rs/wgpu): a graphics API, not a CAD engine. [egui](https://github.com/emilk/egui): Rust UI; an existing specialized architectural Ribbon is not assumed.
 
+## Edge rendering decision
+
+- [OCCT Hidden Line Removal](https://github.com/Open-Cascade-SAS/OCCT/blob/master/dox/user_guides/modeling_algos/modeling_algos.md#hidden-line-removal) provides exact and polygonal algorithms. Arc uses `HLRBRep_PolyAlgo` for interactive visible intervals; exact `HLRBRep_Algo` remains an option for later drawing/export quality.
+- [`lyon_tessellation::StrokeTessellator`](https://docs.rs/lyon_tessellation/latest/lyon_tessellation/struct.StrokeTessellator.html) turns paths into triangle strips and exposes line width, caps, joins, and tolerance. Arc uses it after camera projection so weight is constant in screen pixels.
+- The official legacy [wgpu MSAA line example](https://github.com/gfx-rs/wgpu-rs/blob/master/examples/msaa-line/main.rs) confirms `LineList` plus MSAA as a simple thin-line path. It does not provide portable adjustable line width, so Arc keeps native lines for the grid but not for geometric edges.
+
+This combination replaces experimental depth bias and depth-texture sampling. The tradeoff is CPU HLR work on camera changes; caching and cancellable background computation are required before large-model claims.
+
 ## Formats
 
 - [openNURBS](https://developer.rhino3d.com/guides/opennurbs/what-is-opennurbs/) reads/writes 3DM. Official limitations include missing intersections, meshing, booleans and other operations. It cannot replace OCCT.
