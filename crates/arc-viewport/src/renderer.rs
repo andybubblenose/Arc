@@ -16,11 +16,9 @@ struct Vertex {
 }
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
-struct EdgeVertex {
+struct EdgeInstance {
     start: [f32; 3],
     end: [f32; 3],
-    endpoint: f32,
-    side: f32,
     color: [f32; 3],
     _padding: f32,
 }
@@ -30,7 +28,7 @@ struct Uniforms {
     view_projection: [[f32; 4]; 4],
     viewport_size: [f32; 2],
     edge_width_pixels: f32,
-    edge_depth_bias: f32,
+    _padding: f32,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -61,6 +59,8 @@ pub struct ViewportRenderer {
     wire_edge_pipeline: wgpu::RenderPipeline,
     uniform: wgpu::Buffer,
     bind_group: wgpu::BindGroup,
+    depth_layout: wgpu::BindGroupLayout,
+    depth_bind_group: wgpu::BindGroup,
     vertices: wgpu::Buffer,
     vertex_count: u32,
     edges: wgpu::Buffer,
@@ -68,6 +68,7 @@ pub struct ViewportRenderer {
     grid: wgpu::Buffer,
     grid_count: u32,
     size: [u32; 2],
+    color_texture: wgpu::Texture,
     color: wgpu::TextureView,
     depth: wgpu::TextureView,
     texture_id: egui::TextureId,
@@ -89,7 +90,7 @@ impl ViewportRenderer {
             label: Some("Camera layout"),
             entries: &[wgpu::BindGroupLayoutEntry {
                 binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
                 ty: wgpu::BindingType::Buffer {
                     ty: wgpu::BufferBindingType::Uniform,
                     has_dynamic_offset: false,
@@ -106,14 +107,33 @@ impl ViewportRenderer {
                 resource: uniform.as_entire_binding(),
             }],
         });
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("Viewport layout"),
-            bind_group_layouts: &[&layout],
+        let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("Viewport depth layout"),
+            entries: &[wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Depth,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            }],
+        });
+        let surface_pipeline_layout =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("Viewport surface layout"),
+                bind_group_layouts: &[&layout],
+                push_constant_ranges: &[],
+            });
+        let edge_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("Viewport edge layout"),
+            bind_group_layouts: &[&layout, &depth_layout],
             push_constant_ranges: &[],
         });
         let make_pipeline = |label, topology, fragment, depth_write, depth_compare, depth_bias| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(label), layout: Some(&pipeline_layout),
+            label: Some(label), layout: Some(&surface_pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader, entry_point: Some("vs_main"), compilation_options: Default::default(),
                 buffers: &[wgpu::VertexBufferLayout { array_stride: std::mem::size_of::<Vertex>() as u64,
@@ -158,33 +178,31 @@ impl ViewportRenderer {
                 clamp: 0.0,
             },
         );
-        let make_edge_pipeline = |label, depth_compare| {
+        let make_edge_pipeline = |label, fragment| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
-                layout: Some(&pipeline_layout),
+                layout: Some(&edge_pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &shader,
                     entry_point: Some("vs_edge"),
                     compilation_options: Default::default(),
                     buffers: &[wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<EdgeVertex>() as u64,
-                        step_mode: wgpu::VertexStepMode::Vertex,
+                        array_stride: std::mem::size_of::<EdgeInstance>() as u64,
+                        step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &wgpu::vertex_attr_array![
                             0 => Float32x3,
                             1 => Float32x3,
-                            2 => Float32,
-                            3 => Float32,
-                            4 => Float32x3
+                            2 => Float32x3
                         ],
                     }],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_line"),
+                    entry_point: Some(fragment),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::Rgba8Unorm,
-                        blend: None,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                         write_mask: wgpu::ColorWrites::ALL,
                     })],
                 }),
@@ -193,26 +211,16 @@ impl ViewportRenderer {
                     cull_mode: None,
                     ..Default::default()
                 },
-                depth_stencil: Some(wgpu::DepthStencilState {
-                    format: wgpu::TextureFormat::Depth32Float,
-                    depth_write_enabled: false,
-                    depth_compare,
-                    stencil: Default::default(),
-                    bias: Default::default(),
-                }),
+                depth_stencil: None,
                 multisample: Default::default(),
                 multiview: None,
                 cache: None,
             })
         };
-        let visible_edge_pipeline = make_edge_pipeline(
-            "Depth-tested constant-width edges",
-            wgpu::CompareFunction::LessEqual,
-        );
-        let wire_edge_pipeline = make_edge_pipeline(
-            "Unoccluded constant-width edges",
-            wgpu::CompareFunction::Always,
-        );
+        let visible_edge_pipeline =
+            make_edge_pipeline("Depth-sampled constant-width edges", "fs_edge_visible");
+        let wire_edge_pipeline =
+            make_edge_pipeline("Unoccluded constant-width edges", "fs_edge_wire");
         let (vertices, vertex_count) = Self::mesh_buffer(device, scene);
         let (edges, edge_count) = Self::edge_buffer(device, scene);
         let mut lines = Vec::new();
@@ -241,7 +249,8 @@ impl ViewportRenderer {
             contents: bytemuck::cast_slice(&lines),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        let (color, depth) = Self::targets(device, [1, 1]);
+        let (color_texture, color, depth) = Self::targets(device, [1, 1]);
+        let depth_bind_group = Self::depth_bind_group(device, &depth_layout, &depth);
         let texture_id = state.renderer.write().register_native_texture(
             device,
             &color,
@@ -256,6 +265,8 @@ impl ViewportRenderer {
             wire_edge_pipeline,
             uniform,
             bind_group,
+            depth_layout,
+            depth_bind_group,
             vertices,
             vertex_count,
             edges,
@@ -263,6 +274,7 @@ impl ViewportRenderer {
             grid,
             grid_count,
             size: [1, 1],
+            color_texture,
             color,
             depth,
             texture_id,
@@ -302,25 +314,11 @@ impl ViewportRenderer {
             .as_chunks::<2>()
             .0
             .iter()
-            .flat_map(|segment| {
-                let start = segment[0].as_vec3().to_array();
-                let end = segment[1].as_vec3().to_array();
-                let vertex = |endpoint, side| EdgeVertex {
-                    start,
-                    end,
-                    endpoint,
-                    side,
-                    color: [0.12; 3],
-                    _padding: 0.0,
-                };
-                [
-                    vertex(0.0, -1.0),
-                    vertex(0.0, 1.0),
-                    vertex(1.0, 1.0),
-                    vertex(0.0, -1.0),
-                    vertex(1.0, 1.0),
-                    vertex(1.0, -1.0),
-                ]
+            .map(|segment| EdgeInstance {
+                start: segment[0].as_vec3().to_array(),
+                end: segment[1].as_vec3().to_array(),
+                color: [0.12; 3],
+                _padding: 0.0,
             })
             .collect();
         (
@@ -336,35 +334,53 @@ impl ViewportRenderer {
         (self.vertices, self.vertex_count) = Self::mesh_buffer(&self.state.device, scene);
         (self.edges, self.edge_count) = Self::edge_buffer(&self.state.device, scene);
     }
-    fn targets(device: &wgpu::Device, size: [u32; 2]) -> (wgpu::TextureView, wgpu::TextureView) {
+    fn targets(
+        device: &wgpu::Device,
+        size: [u32; 2],
+    ) -> (wgpu::Texture, wgpu::TextureView, wgpu::TextureView) {
         let make = |format, usage| {
-            device
-                .create_texture(&wgpu::TextureDescriptor {
-                    label: Some("Viewport target"),
-                    size: wgpu::Extent3d {
-                        width: size[0],
-                        height: size[1],
-                        depth_or_array_layers: 1,
-                    },
-                    mip_level_count: 1,
-                    sample_count: 1,
-                    dimension: wgpu::TextureDimension::D2,
-                    format,
-                    usage,
-                    view_formats: &[],
-                })
-                .create_view(&Default::default())
+            device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("Viewport target"),
+                size: wgpu::Extent3d {
+                    width: size[0],
+                    height: size[1],
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage,
+                view_formats: &[],
+            })
         };
-        (
-            make(
-                wgpu::TextureFormat::Rgba8Unorm,
-                wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
-            ),
-            make(
-                wgpu::TextureFormat::Depth32Float,
-                wgpu::TextureUsages::RENDER_ATTACHMENT,
-            ),
+        let color_texture = make(
+            wgpu::TextureFormat::Rgba8Unorm,
+            wgpu::TextureUsages::RENDER_ATTACHMENT
+                | wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_SRC,
+        );
+        let color = color_texture.create_view(&Default::default());
+        let depth = make(
+            wgpu::TextureFormat::Depth32Float,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
         )
+        .create_view(&Default::default());
+        (color_texture, color, depth)
+    }
+    fn depth_bind_group(
+        device: &wgpu::Device,
+        layout: &wgpu::BindGroupLayout,
+        depth: &wgpu::TextureView,
+    ) -> wgpu::BindGroup {
+        device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("Viewport depth bind group"),
+            layout,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(depth),
+            }],
+        })
     }
     pub fn render(
         &mut self,
@@ -377,7 +393,9 @@ impl ViewportRenderer {
         let max = self.state.device.limits().max_texture_dimension_2d;
         let size = [size[0].clamp(1, max), size[1].clamp(1, max)];
         if self.size != size {
-            (self.color, self.depth) = Self::targets(&self.state.device, size);
+            (self.color_texture, self.color, self.depth) = Self::targets(&self.state.device, size);
+            self.depth_bind_group =
+                Self::depth_bind_group(&self.state.device, &self.depth_layout, &self.depth);
             self.size = size;
             self.state
                 .renderer
@@ -396,9 +414,7 @@ impl ViewportRenderer {
                 .to_cols_array_2d(),
             viewport_size: [size[0] as f32, size[1] as f32],
             edge_width_pixels: 1.5,
-            // Moves the overlay slightly toward the camera after projection. This avoids
-            // coplanar depth disagreement without making genuinely occluded edges visible.
-            edge_depth_bias: 1e-5,
+            _padding: 0.0,
         };
         self.state
             .queue
@@ -456,12 +472,31 @@ impl ViewportRenderer {
                 pass.set_vertex_buffer(0, self.grid.slice(..));
                 pass.draw(0..self.grid_count, 0..1);
             }
+        }
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("Analytic edge overlay"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &self.color,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_bind_group(0, &self.bind_group, &[]);
+            pass.set_bind_group(1, &self.depth_bind_group, &[]);
             pass.set_pipeline(match style {
                 VisualStyle::Wireframe => &self.wire_edge_pipeline,
                 VisualStyle::HiddenLine | VisualStyle::Shading => &self.visible_edge_pipeline,
             });
             pass.set_vertex_buffer(0, self.edges.slice(..));
-            pass.draw(0..self.edge_count, 0..1);
+            pass.draw(0..6, 0..self.edge_count);
         }
         self.state.queue.submit([encoder.finish()]);
         self.texture_id
@@ -476,7 +511,99 @@ impl Drop for ViewportRenderer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Arc;
+    use crate::camera::StandardView;
+    use std::sync::{Arc, mpsc};
+
+    fn read_pixels(viewport: &ViewportRenderer, size: [u32; 2]) -> Vec<u8> {
+        let unpadded_row = size[0] * 4;
+        let alignment = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded_row = unpadded_row.div_ceil(alignment) * alignment;
+        let buffer = viewport
+            .state
+            .device
+            .create_buffer(&wgpu::BufferDescriptor {
+                label: Some("Viewport test readback"),
+                size: u64::from(padded_row * size[1]),
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+        let mut encoder =
+            viewport
+                .state
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("Viewport test readback"),
+                });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: &viewport.color_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_row),
+                    rows_per_image: Some(size[1]),
+                },
+            },
+            wgpu::Extent3d {
+                width: size[0],
+                height: size[1],
+                depth_or_array_layers: 1,
+            },
+        );
+        viewport.state.queue.submit([encoder.finish()]);
+        let slice = buffer.slice(..);
+        let (sender, receiver) = mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            sender.send(result).unwrap();
+        });
+        viewport
+            .state
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .unwrap();
+        receiver.recv().unwrap().unwrap();
+        let mapped = slice.get_mapped_range();
+        let pixels = mapped
+            .chunks(padded_row as usize)
+            .flat_map(|row| row[..unpadded_row as usize].iter().copied())
+            .collect();
+        drop(mapped);
+        buffer.unmap();
+        pixels
+    }
+
+    fn is_edge_pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> bool {
+        let offset = (y * width + x) * 4;
+        pixels[offset] < 100 && pixels[offset + 1] < 100 && pixels[offset + 2] < 100
+    }
+
+    fn edge_pixels(pixels: &[u8], size: [u32; 2]) -> Vec<(usize, usize)> {
+        let mut result = Vec::new();
+        for y in 0..size[1] as usize {
+            for x in 0..size[0] as usize {
+                if is_edge_pixel(pixels, size[0] as usize, x, y) {
+                    result.push((x, y));
+                }
+            }
+        }
+        result
+    }
+
+    fn interior_edge_count(edge_pixels: &[(usize, usize)]) -> usize {
+        let min_x = edge_pixels.iter().map(|p| p.0).min().unwrap();
+        let max_x = edge_pixels.iter().map(|p| p.0).max().unwrap();
+        let min_y = edge_pixels.iter().map(|p| p.1).min().unwrap();
+        let max_y = edge_pixels.iter().map(|p| p.1).max().unwrap();
+        edge_pixels
+            .iter()
+            .filter(|(x, y)| *x > min_x + 4 && *x + 4 < max_x && *y > min_y + 4 && *y + 4 < max_y)
+            .count()
+    }
 
     #[test]
     fn offscreen_gpu_pipeline_renders_cube_and_nurbs() {
@@ -504,12 +631,61 @@ mod tests {
         };
         let cube = Scene::cube().unwrap();
         let mut viewport = ViewportRenderer::new(state, &cube);
-        assert_eq!(viewport.edge_count, 12 * 6);
+        assert_eq!(viewport.edge_count, 12);
         let mut camera = Camera::default();
         camera.fit(cube.bounds, 1.0);
         for style in VisualStyle::ALL {
             viewport.render(&camera, &cube, [128, 128], style, true);
         }
+
+        let image_size = [256, 256];
+        camera.set_standard_view(StandardView::Front, cube.bounds, 1.0);
+        viewport.render(&camera, &cube, image_size, VisualStyle::Shading, false);
+        let pixels = read_pixels(&viewport, image_size);
+        let edge_coords = edge_pixels(&pixels, image_size);
+        assert!(!edge_coords.is_empty());
+        let min_x = edge_coords.iter().map(|p| p.0).min().unwrap();
+        let max_x = edge_coords.iter().map(|p| p.0).max().unwrap();
+        let min_y = edge_coords.iter().map(|p| p.1).min().unwrap();
+        let max_y = edge_coords.iter().map(|p| p.1).max().unwrap();
+        let interior_back_lines = interior_edge_count(&edge_coords);
+        assert_eq!(interior_back_lines, 0, "occluded back edges leaked through");
+
+        let center_x = (min_x + max_x) / 2;
+        let center_y = (min_y + max_y) / 2;
+        let vertical_weight = |x: usize, y: usize| {
+            (y.saturating_sub(3)..=(y + 3).min(image_size[1] as usize - 1))
+                .filter(|sample_y| is_edge_pixel(&pixels, image_size[0] as usize, x, *sample_y))
+                .count()
+        };
+        let horizontal_weight = |x: usize, y: usize| {
+            (x.saturating_sub(3)..=(x + 3).min(image_size[0] as usize - 1))
+                .filter(|sample_x| is_edge_pixel(&pixels, image_size[0] as usize, *sample_x, y))
+                .count()
+        };
+        let weights = [
+            vertical_weight(center_x, min_y),
+            vertical_weight(center_x, max_y),
+            horizontal_weight(min_x, center_y),
+            horizontal_weight(max_x, center_y),
+        ];
+        assert!(weights.iter().all(|weight| *weight > 0), "{weights:?}");
+        assert!(
+            weights.iter().max().unwrap() - weights.iter().min().unwrap() <= 1,
+            "edge weights are not uniform: {weights:?}"
+        );
+
+        camera.zoom(200.0, camera.target);
+        viewport.render(&camera, &cube, image_size, VisualStyle::Shading, false);
+        let close_pixels = read_pixels(&viewport, image_size);
+        let close_edges = edge_pixels(&close_pixels, image_size);
+        assert!(!close_edges.is_empty());
+        assert_eq!(
+            interior_edge_count(&close_edges),
+            0,
+            "occluded back edges leaked through at close range"
+        );
+
         let nurbs = Scene::nurbs_patch().unwrap();
         viewport.set_scene(&nurbs);
         camera.fit(nurbs.bounds, 1.0);

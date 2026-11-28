@@ -37,6 +37,7 @@ Focal Length changes perspective without moving the camera; normal Zoom changes 
 | Wireframe | All geometric edges, including occluded edges |
 | Hidden Line | Visible geometric edges with white, unshaded occluding surfaces |
 | Shading | White surfaces with simple lighting and visible geometric edges; initial style |
+| Flat Shading | Planned: visibly faceted render triangles with constant face normals and geometric edges |
 | Materials | Planned: basic opaque object colors; textures and PBR later |
 
 The style selector in the top bar switches immediately. Geometric edges use a uniform screen-space weight (currently 1.5 physical pixels), so perspective and surface rasterization do not make one side thinner. CAD-face tessellation diagonals are hidden: the renderer receives edge curves separately from OCCT topology. An imported triangle mesh will use its source edges when mesh import is implemented.
@@ -45,7 +46,7 @@ Style customization is planned separately: per-style edge color and width, surfa
 
 Settings includes `Default Object Color` and `Default Background Color`, persisted across launches. Default object color applies to objects without an assigned material in Materials mode; changing it does not overwrite materials. Shading surfaces remain white. Background changes apply immediately in every style. Reset Defaults restores white and `#D9D9D9`.
 
-Drag the Ribbon by its handle to dock at the top, bottom, left, or right **inside the application window**. It becomes vertical on the left and right. Its position persists; commands that do not fit remain accessible through overflow.
+The planned Toolbar keeps registry-driven contents and four-side docking, while its interaction and compact icon grouping should feel close to SketchUp: clear active-tool state, separators, name/shortcut tooltips, configurable visibility, and temporary camera navigation that does not replace the active tool. Intentional differences from SketchUp will be documented. Drag its handle to dock at the top, bottom, left, or right **inside the application window**. It becomes vertical on the left and right; its position persists and commands that do not fit remain accessible through overflow.
 
 ## Tape Measure
 
