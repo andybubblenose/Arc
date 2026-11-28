@@ -3,10 +3,19 @@
 //! Exact OCCT shapes and imported polygon meshes remain distinct authoritative
 //! geometry types. Display tessellation is always derived from one of them.
 
-use std::{collections::BTreeMap, fmt};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 use arc_geometry::Shape;
 use glam::{DAffine3, DQuat, DVec3};
+
+mod commands;
+pub use commands::{
+    CommandError, CommandHistory, DeleteObjectsCommand, DocumentCommand, InsertObjectsCommand,
+    TransformObjectCommand,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LengthUnit {
@@ -324,6 +333,59 @@ pub enum Geometry {
     Mesh(MeshGeometry),
 }
 
+#[derive(Debug)]
+pub struct PendingObject {
+    name: String,
+    geometry: Geometry,
+    transform: Transform,
+    material: Option<MaterialId>,
+}
+
+impl PendingObject {
+    pub fn exact(
+        name: impl Into<String>,
+        shape: Shape,
+        transform: Transform,
+        material: Option<MaterialId>,
+    ) -> Result<Self, DocumentError> {
+        Self::new(
+            name,
+            Geometry::Exact(ExactGeometry::new(shape)),
+            transform,
+            material,
+        )
+    }
+
+    pub fn mesh(
+        name: impl Into<String>,
+        mesh: MeshGeometry,
+        transform: Transform,
+        material: Option<MaterialId>,
+    ) -> Result<Self, DocumentError> {
+        Self::new(name, Geometry::Mesh(mesh), transform, material)
+    }
+
+    fn new(
+        name: impl Into<String>,
+        geometry: Geometry,
+        transform: Transform,
+        material: Option<MaterialId>,
+    ) -> Result<Self, DocumentError> {
+        let name = name.into();
+        if name.trim().is_empty() {
+            return Err(DocumentError::InvalidObject(
+                "object name must not be empty",
+            ));
+        }
+        Ok(Self {
+            name,
+            geometry,
+            transform,
+            material,
+        })
+    }
+}
+
 impl Geometry {
     pub fn exact(&self) -> Option<&ExactGeometry> {
         match self {
@@ -477,9 +539,15 @@ impl Document {
             ));
         }
         material.base_color.validate()?;
-        let id = MaterialId(self.allocate_material_id()?);
+        let id = MaterialId(self.next_material_id);
+        let next_material_id = self
+            .next_material_id
+            .checked_add(1)
+            .ok_or(DocumentError::IdExhausted)?;
+        let revision = self.next_revision()?;
         self.materials.insert(id, material);
-        self.bump_revision()?;
+        self.next_material_id = next_material_id;
+        self.revision = revision;
         Ok(id)
     }
 
@@ -490,12 +558,8 @@ impl Document {
         transform: Transform,
         material: Option<MaterialId>,
     ) -> Result<ObjectId, DocumentError> {
-        self.insert_geometry(
-            name,
-            Geometry::Exact(ExactGeometry::new(shape)),
-            transform,
-            material,
-        )
+        let pending = PendingObject::exact(name, shape, transform, material)?;
+        Ok(self.insert_pending_batch(vec![pending])?[0])
     }
 
     pub fn insert_mesh(
@@ -505,37 +569,65 @@ impl Document {
         transform: Transform,
         material: Option<MaterialId>,
     ) -> Result<ObjectId, DocumentError> {
-        self.insert_geometry(name, Geometry::Mesh(mesh), transform, material)
+        let pending = PendingObject::mesh(name, mesh, transform, material)?;
+        Ok(self.insert_pending_batch(vec![pending])?[0])
     }
 
-    fn insert_geometry(
+    pub fn insert_pending_batch(
         &mut self,
-        name: impl Into<String>,
-        geometry: Geometry,
-        transform: Transform,
-        material: Option<MaterialId>,
-    ) -> Result<ObjectId, DocumentError> {
-        self.validate_material_reference(material)?;
-        let name = name.into();
-        if name.trim().is_empty() {
-            return Err(DocumentError::InvalidObject(
-                "object name must not be empty",
-            ));
+        pending: Vec<PendingObject>,
+    ) -> Result<Vec<ObjectId>, DocumentError> {
+        self.validate_pending_batch(&pending)?;
+        Ok(self.insert_pending_batch_validated(pending))
+    }
+
+    pub(crate) fn validate_pending_batch(
+        &self,
+        pending: &[PendingObject],
+    ) -> Result<(), DocumentError> {
+        if pending.is_empty() {
+            return Err(DocumentError::EmptyObjectBatch);
         }
-        let id = ObjectId(self.allocate_object_id()?);
-        self.objects.insert(
-            id,
-            Object {
+        for object in pending {
+            if object.name.trim().is_empty() {
+                return Err(DocumentError::InvalidObject(
+                    "object name must not be empty",
+                ));
+            }
+            self.validate_material_reference(object.material)?;
+        }
+        let count = u64::try_from(pending.len()).map_err(|_| DocumentError::IdExhausted)?;
+        self.next_object_id
+            .checked_add(count)
+            .ok_or(DocumentError::IdExhausted)?;
+        self.next_revision()?;
+        Ok(())
+    }
+
+    pub(crate) fn insert_pending_batch_validated(
+        &mut self,
+        pending: Vec<PendingObject>,
+    ) -> Vec<ObjectId> {
+        let mut ids = Vec::with_capacity(pending.len());
+        for pending_object in pending {
+            let id = ObjectId(self.next_object_id);
+            self.next_object_id += 1;
+            let previous = self.objects.insert(
                 id,
-                revision: 0,
-                name,
-                geometry,
-                transform,
-                material,
-            },
-        );
-        self.bump_revision()?;
-        Ok(id)
+                Object {
+                    id,
+                    revision: 0,
+                    name: pending_object.name,
+                    geometry: pending_object.geometry,
+                    transform: pending_object.transform,
+                    material: pending_object.material,
+                },
+            );
+            debug_assert!(previous.is_none());
+            ids.push(id);
+        }
+        self.revision += 1;
+        ids
     }
 
     pub fn set_transform(
@@ -543,16 +635,22 @@ impl Document {
         id: ObjectId,
         transform: Transform,
     ) -> Result<(), DocumentError> {
-        let object = self
+        let object_revision = self
             .objects
-            .get_mut(&id)
-            .ok_or(DocumentError::ObjectNotFound(id))?;
-        object.transform = transform;
-        object.revision = object
+            .get(&id)
+            .ok_or(DocumentError::ObjectNotFound(id))?
             .revision
             .checked_add(1)
             .ok_or(DocumentError::RevisionExhausted)?;
-        self.bump_revision()
+        let revision = self.next_revision()?;
+        let object = self
+            .objects
+            .get_mut(&id)
+            .expect("object existence was validated");
+        object.transform = transform;
+        object.revision = object_revision;
+        self.revision = revision;
+        Ok(())
     }
 
     pub fn set_material(
@@ -561,25 +659,102 @@ impl Document {
         material: Option<MaterialId>,
     ) -> Result<(), DocumentError> {
         self.validate_material_reference(material)?;
-        let object = self
+        let object_revision = self
             .objects
-            .get_mut(&id)
-            .ok_or(DocumentError::ObjectNotFound(id))?;
-        object.material = material;
-        object.revision = object
+            .get(&id)
+            .ok_or(DocumentError::ObjectNotFound(id))?
             .revision
             .checked_add(1)
             .ok_or(DocumentError::RevisionExhausted)?;
-        self.bump_revision()
+        let revision = self.next_revision()?;
+        let object = self
+            .objects
+            .get_mut(&id)
+            .expect("object existence was validated");
+        object.material = material;
+        object.revision = object_revision;
+        self.revision = revision;
+        Ok(())
     }
 
     pub fn remove_object(&mut self, id: ObjectId) -> Result<Object, DocumentError> {
-        let object = self
-            .objects
-            .remove(&id)
-            .ok_or(DocumentError::ObjectNotFound(id))?;
-        self.bump_revision()?;
-        Ok(object)
+        Ok(self
+            .remove_objects(&[id])?
+            .pop()
+            .expect("one ID was removed"))
+    }
+
+    pub(crate) fn validate_remove_objects(&self, ids: &[ObjectId]) -> Result<(), DocumentError> {
+        if ids.is_empty() {
+            return Err(DocumentError::EmptyObjectBatch);
+        }
+        let unique = ids.iter().copied().collect::<BTreeSet<_>>();
+        if unique.len() != ids.len() {
+            return Err(DocumentError::DuplicateObjectId);
+        }
+        for id in ids {
+            if !self.objects.contains_key(id) {
+                return Err(DocumentError::ObjectNotFound(*id));
+            }
+        }
+        self.next_revision()?;
+        Ok(())
+    }
+
+    pub(crate) fn remove_objects(
+        &mut self,
+        ids: &[ObjectId],
+    ) -> Result<Vec<Object>, DocumentError> {
+        self.validate_remove_objects(ids)?;
+        let objects = ids
+            .iter()
+            .map(|id| {
+                self.objects
+                    .remove(id)
+                    .expect("all object IDs were validated")
+            })
+            .collect();
+        self.revision += 1;
+        Ok(objects)
+    }
+
+    pub(crate) fn validate_restore_objects(&self, objects: &[Object]) -> Result<(), DocumentError> {
+        if objects.is_empty() {
+            return Err(DocumentError::EmptyObjectBatch);
+        }
+        let mut unique = BTreeSet::new();
+        for object in objects {
+            if !unique.insert(object.id) {
+                return Err(DocumentError::DuplicateObjectId);
+            }
+            if self.objects.contains_key(&object.id) {
+                return Err(DocumentError::ObjectAlreadyExists(object.id));
+            }
+            self.validate_material_reference(object.material)?;
+            object
+                .revision
+                .checked_add(1)
+                .ok_or(DocumentError::RevisionExhausted)?;
+            object
+                .id
+                .get()
+                .checked_add(1)
+                .ok_or(DocumentError::IdExhausted)?;
+        }
+        self.next_revision()?;
+        Ok(())
+    }
+
+    pub(crate) fn restore_objects_validated(&mut self, mut objects: Vec<Object>) {
+        for object in &mut objects {
+            object.revision += 1;
+            self.next_object_id = self.next_object_id.max(object.id.get() + 1);
+        }
+        for object in objects {
+            let previous = self.objects.insert(object.id, object);
+            debug_assert!(previous.is_none());
+        }
+        self.revision += 1;
     }
 
     fn validate_material_reference(
@@ -594,30 +769,10 @@ impl Document {
         Ok(())
     }
 
-    fn allocate_object_id(&mut self) -> Result<u64, DocumentError> {
-        let id = self.next_object_id;
-        self.next_object_id = self
-            .next_object_id
+    fn next_revision(&self) -> Result<u64, DocumentError> {
+        self.revision
             .checked_add(1)
-            .ok_or(DocumentError::IdExhausted)?;
-        Ok(id)
-    }
-
-    fn allocate_material_id(&mut self) -> Result<u64, DocumentError> {
-        let id = self.next_material_id;
-        self.next_material_id = self
-            .next_material_id
-            .checked_add(1)
-            .ok_or(DocumentError::IdExhausted)?;
-        Ok(id)
-    }
-
-    fn bump_revision(&mut self) -> Result<(), DocumentError> {
-        self.revision = self
-            .revision
-            .checked_add(1)
-            .ok_or(DocumentError::RevisionExhausted)?;
-        Ok(())
+            .ok_or(DocumentError::RevisionExhausted)
     }
 }
 
@@ -634,7 +789,10 @@ pub enum DocumentError {
     InvalidMaterial(&'static str),
     InvalidMesh(&'static str),
     InvalidObject(&'static str),
+    EmptyObjectBatch,
+    DuplicateObjectId,
     ObjectNotFound(ObjectId),
+    ObjectAlreadyExists(ObjectId),
     MaterialNotFound(MaterialId),
     IdExhausted,
     RevisionExhausted,
@@ -648,7 +806,12 @@ impl fmt::Display for DocumentError {
             | Self::InvalidMaterial(message)
             | Self::InvalidMesh(message)
             | Self::InvalidObject(message) => formatter.write_str(message),
+            Self::EmptyObjectBatch => formatter.write_str("object batch must not be empty"),
+            Self::DuplicateObjectId => formatter.write_str("object batch contains a duplicate ID"),
             Self::ObjectNotFound(id) => write!(formatter, "object {} was not found", id.get()),
+            Self::ObjectAlreadyExists(id) => {
+                write!(formatter, "object {} already exists", id.get())
+            }
             Self::MaterialNotFound(id) => write!(formatter, "material {} was not found", id.get()),
             Self::IdExhausted => formatter.write_str("document ID space is exhausted"),
             Self::RevisionExhausted => formatter.write_str("document revision space is exhausted"),

@@ -2,7 +2,7 @@
 
 [Русский](../ru/developer-guide.md) · [Home](../../README.md) · [Instructions](../../AGENTS.md)
 
-**Status:** the Cargo workspace, source document model, and early M1 prototype are implemented. Builds, FFI, exact geometry, stable document IDs/transforms/materials, topological-edge extraction, camera math, and four visual styles have automated checks; a runtime smoke check confirms the first DirectX 12 window frame. Document commands, native Save/Open, CI, and an installer are not implemented yet.
+**Status:** the Cargo workspace, source document model, reversible document commands, and early M1 prototype are implemented. Builds, FFI, exact geometry, stable document IDs/transforms/materials, Undo/Redo, topological-edge extraction, camera math, and four visual styles have automated checks; a runtime smoke check confirms the first DirectX 12 window frame. Command integration into the application UI, native Save/Open, CI, and an installer are not implemented yet.
 
 ## Technology decisions
 
@@ -60,7 +60,7 @@ The prototype runs from source and resolves DLLs from `.tools`; it is not a dist
 
 The native project needs a schema version, manifest, source shapes/meshes, materials, transforms and camera. Reading validates versions and resource limits before replacing the open document. Write to a temporary sibling file and atomically replace the destination; failure preserves the original. Unsupported newer versions produce a clear error rather than a partial load.
 
-Editing commands are transactional. Import validates first, then preview and confirmation create one command. Long jobs report progress and support cancellation; results are checked against the document revision. The UI receives structured errors without crashing.
+`arc-document` implements a reversible command history. Transform commands retain the prior transform; group insert/import and delete commands move authoritative objects into and out of the document while preserving stable IDs and exact OCCT ownership. Every command validates before mutation, a failed command is absent from history, a new edit clears Redo, and an unconfirmed preview never submits a command. Long jobs will report progress and support cancellation; results must be checked against the document revision. The UI receives structured errors without crashing.
 
 OBJ/GLB exporters account for world transforms and explicitly convert axes/units. Report discarded properties. Do not present mesh export as NURBS or BIM preservation. Native Save/Open is separate from exchange.
 
@@ -69,7 +69,7 @@ OBJ/GLB exporters account for world transforms and explicitly convert axes/units
 - CPU: 0.5 m cube edge, √0.75 m diagonal, zero measurement, rotation/translation/nonuniform scale, snapping and tolerances.
 - Integration: import → placement → Undo/Redo, OBJ/GLB scale/axis/color round trips, invalid files without scene changes, Save/Open and save failures.
 - UI: camera gestures, cancellation and focus loss, navigation between measurement clicks, styles, keyboard Menu operation, Toolbar drag/reorder/remove and all four dock edges, Panel left/right-only docking, resize/DPI and persisted-layout recovery.
-- Implemented checks: `scripts/arc.ps1 fmt`, `clippy`, `test`, and `build`. Tests cover document IDs/types/transforms/materials/tolerances, preservation of exact source geometry during display-mesh derivation, exact cube topology/volume, invalid FFI inputs, a rational NURBS surface, picking, camera math, input mappings, and offscreen cube/NURBS rendering through DirectX 12. Windows CI must receive the same dependencies as local builds.
+- Implemented checks: `scripts/arc.ps1 fmt`, `clippy`, `test`, and `build`. Tests cover document IDs/types/transforms/materials/tolerances, atomic command failure and cancellation, transform/import/delete Undo/Redo, preservation of stable IDs and exact source geometry, exact cube topology/volume, invalid FFI inputs, a rational NURBS surface, picking, camera math, input mappings, and offscreen cube/NURBS rendering through DirectX 12. Windows CI must receive the same dependencies as local builds.
 - Release: fixed performance fixture with GPU/CPU details, clean-Windows smoke test, dependency/DLL notices and working guides in both languages.
 
 Never invent test results. At the documentation stage, check links, task structure, language equivalence, and absence of false claims about implemented features.
