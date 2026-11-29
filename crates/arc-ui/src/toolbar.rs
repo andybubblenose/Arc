@@ -386,6 +386,7 @@ pub struct ToolCatalogItem {
     pub id: String,
     pub label: String,
     pub category: String,
+    pub icon: String,
     pub shortcut: Option<String>,
 }
 
@@ -740,19 +741,16 @@ fn tool_button(
     active: bool,
     options: ToolbarOptions,
 ) -> egui::Response {
-    let icon = item
-        .label
-        .split_whitespace()
-        .filter_map(|word| word.chars().next())
-        .take(2)
-        .collect::<String>();
     let tooltip = match &item.shortcut {
         Some(shortcut) => format!("{} ({shortcut})", item.label),
         None => item.label.clone(),
     };
-    let response = ui.add_sized(
-        [options.button_size(); 2],
-        egui::Button::new(icon).selected(active),
+    let response = crate::icon_button(
+        ui,
+        crate::tool_icon(&item.icon),
+        &tooltip,
+        active,
+        options.button_size(),
     );
     if options.show_tooltips {
         response.on_hover_text(tooltip)
@@ -1096,6 +1094,7 @@ mod tests {
             id: "measure.tape".into(),
             label: "Tape Measure".into(),
             category: "Measure".into(),
+            icon: "tape-measure".into(),
             shortcut: Some("M".into()),
         }];
         for large_buttons in [false, true] {

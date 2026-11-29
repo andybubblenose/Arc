@@ -7,8 +7,8 @@ use arc_tools::{
 };
 use arc_ui::{
     AppCommand, CommandAvailability, StatusBarContent, ToolCatalogItem, ToolbarEditorState,
-    ToolbarLayout, format_project_title, keyboard_command, show_application_menu, show_status_bar,
-    show_toolbar_editor, show_toolbars,
+    ToolbarLayout, format_project_title, icon_button, install_arc_ui, keyboard_command,
+    show_application_menu, show_status_bar, show_toolbar_editor, show_toolbars, tool_icon,
 };
 use arc_viewport::{
     camera::{Camera, StandardView},
@@ -74,10 +74,7 @@ impl ArcApp {
             state.adapter.get_info().backend
         );
         let renderer = ViewportRenderer::new(state, &scene);
-        let mut style = (*cc.egui_ctx.style()).clone();
-        style.visuals = egui::Visuals::light();
-        style.spacing.button_padding = egui::vec2(12.0, 7.0);
-        cc.egui_ctx.set_style(style);
+        install_arc_ui(&cc.egui_ctx);
         let mut tool_registry = ToolRegistry::default();
         let tape_measure_id = register_tape_measure(&mut tool_registry)?;
         let toolbar_layout = load_toolbar_layout(cc.storage);
@@ -193,6 +190,7 @@ impl ArcApp {
                 id: descriptor.id().as_str().to_owned(),
                 label: descriptor.label().to_owned(),
                 category: descriptor.category().to_owned(),
+                icon: descriptor.icon().to_owned(),
                 shortcut: descriptor.shortcut().map(|shortcut| {
                     let mut value = String::new();
                     if shortcut.control {
@@ -636,36 +634,44 @@ impl eframe::App for ArcApp {
             }
         }
 
-        egui::TopBottomPanel::top("prototype-toolbar").show(ctx, |ui| {
+        egui::TopBottomPanel::top("viewport-command-bar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
-                for (tool, label) in [
-                    (NavigationTool::Orbit, "Orbit  O"),
-                    (NavigationTool::Pan, "Pan  H"),
-                    (NavigationTool::Zoom, "Zoom  Z"),
+                for (tool, icon, tooltip) in [
+                    (NavigationTool::Orbit, tool_icon("orbit"), "Orbit (O) · MMB"),
+                    (NavigationTool::Pan, tool_icon("pan"), "Pan (H) · Shift+MMB"),
+                    (NavigationTool::Zoom, tool_icon("zoom"), "Zoom (Z) · Wheel"),
                 ] {
-                    if ui.selectable_label(self.tool == tool, label).clicked() {
+                    if icon_button(ui, icon, tooltip, self.tool == tool, 32.0)
+                        .on_hover_text(tooltip)
+                        .clicked()
+                    {
                         self.cancel_active_tool();
                         self.tool = tool;
                     }
                 }
-                if ui.button("Fit All").on_hover_text("Shift+Z").clicked() {
+                if icon_button(ui, tool_icon("fit-all"), "Fit All", false, 32.0)
+                    .on_hover_text("Fit All (Shift+Z)")
+                    .clicked()
+                {
                     self.fit();
                 }
                 let mut requested_view = None;
-                ui.menu_button("Views", |ui| {
+                ui.menu_button(RichText::new(tool_icon("views")).size(18.0), |ui| {
                     for view in StandardView::ALL {
                         if ui.button(view.label()).clicked() {
                             requested_view = Some(view);
                             ui.close();
                         }
                     }
-                });
+                })
+                .response
+                .on_hover_text("Standard Views");
                 if let Some(view) = requested_view {
                     self.standard_view(view);
                 }
                 ui.separator();
                 ui.add_enabled_ui(!self.camera.orthographic, |ui| {
-                    ui.label("Focal Length");
+                    ui.label(RichText::new("Lens").small().color(Color32::DARK_GRAY));
                     let mut focal = self.camera.focal_mm;
                     if ui
                         .add(
@@ -683,10 +689,20 @@ impl eframe::App for ArcApp {
                             .small(),
                     );
                 });
-                ui.checkbox(&mut self.camera.orthographic, "Orthographic");
-                ui.checkbox(&mut self.show_grid, "Grid");
+                ui.toggle_value(&mut self.camera.orthographic, "Orthographic")
+                    .on_hover_text("Toggle perspective / orthographic projection");
+                if icon_button(ui, tool_icon("grid"), "Grid", self.show_grid, 32.0)
+                    .on_hover_text("Toggle Grid")
+                    .clicked()
+                {
+                    self.show_grid = !self.show_grid;
+                }
                 egui::ComboBox::from_id_salt("visual-style")
-                    .selected_text(self.visual_style.label())
+                    .selected_text(format!(
+                        "{}  {}",
+                        tool_icon("visual-style"),
+                        self.visual_style.label()
+                    ))
                     .show_ui(ui, |ui| {
                         for style in VisualStyle::ALL {
                             ui.selectable_value(&mut self.visual_style, style, style.label());
