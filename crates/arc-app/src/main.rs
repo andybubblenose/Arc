@@ -6,9 +6,10 @@ use arc_tools::{
     ToolEvent, ToolId, ToolKey, ToolRegistry, ViewportRay, register_tape_measure,
 };
 use arc_ui::{
-    AppCommand, CommandAvailability, StatusBarContent, ToolCatalogItem, ToolbarEditorState,
-    ToolbarLayout, format_project_title, icon_button, install_arc_ui, keyboard_command,
-    show_application_menu, show_status_bar, show_toolbar_editor, show_toolbars, tool_icon,
+    AppCommand, CommandAvailability, PanelCatalogItem, PanelEditorState, PanelId, PanelLayout,
+    PanelSide, StatusBarContent, ToolCatalogItem, ToolbarEditorState, ToolbarLayout,
+    format_project_title, icon_button, install_arc_ui, keyboard_command, show_application_menu,
+    show_panel_editor, show_panels, show_status_bar, show_toolbar_editor, show_toolbars, tool_icon,
 };
 use arc_viewport::{
     camera::{Camera, StandardView},
@@ -19,6 +20,7 @@ use eframe::egui::{self, Color32, Key, PointerButton, RichText};
 use glam::{DVec2, DVec3};
 
 const TOOLBAR_LAYOUT_STORAGE_KEY: &str = "arc.toolbar-layout.v1";
+const PANEL_LAYOUT_STORAGE_KEY: &str = "arc.panel-layout.v1";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Demo {
@@ -57,6 +59,8 @@ struct ArcApp {
     show_about: bool,
     toolbar_layout: ToolbarLayout,
     toolbar_editor: ToolbarEditorState,
+    panel_layout: PanelLayout,
+    panel_editor: PanelEditorState,
 }
 impl ArcApp {
     fn new(
@@ -78,6 +82,8 @@ impl ArcApp {
         let mut tool_registry = ToolRegistry::default();
         let tape_measure_id = register_tape_measure(&mut tool_registry)?;
         let toolbar_layout = load_toolbar_layout(cc.storage);
+        let panel_catalog = Self::panel_catalog();
+        let panel_layout = load_panel_layout(cc.storage, &panel_catalog);
         Ok(Self {
             scene,
             renderer,
@@ -105,6 +111,8 @@ impl ArcApp {
             show_about: false,
             toolbar_layout,
             toolbar_editor: ToolbarEditorState::default(),
+            panel_layout,
+            panel_editor: PanelEditorState::default(),
         })
     }
     fn fit(&mut self) {
@@ -154,6 +162,7 @@ impl ArcApp {
         let mut availability = CommandAvailability::default();
         availability.enable(AppCommand::New, true);
         availability.enable(AppCommand::EditToolbars, true);
+        availability.enable(AppCommand::EditPanels, true);
         availability.enable(AppCommand::NavigationHelp, true);
         availability.enable(AppCommand::About, true);
         availability
@@ -165,6 +174,7 @@ impl ArcApp {
             AppCommand::NavigationHelp => self.show_help = true,
             AppCommand::About => self.show_about = true,
             AppCommand::EditToolbars => self.toolbar_editor.open = true,
+            AppCommand::EditPanels => self.panel_editor.open = true,
             AppCommand::Open
             | AppCommand::Save
             | AppCommand::SaveAs
@@ -176,11 +186,25 @@ impl ArcApp {
             | AppCommand::Cut
             | AppCommand::Paste
             | AppCommand::PasteInPlace
-            | AppCommand::Preferences
-            | AppCommand::EditPanels => {
+            | AppCommand::Preferences => {
                 debug_assert!(false, "disabled application command was dispatched");
             }
         }
+    }
+
+    fn panel_catalog() -> Vec<PanelCatalogItem> {
+        vec![
+            PanelCatalogItem {
+                id: PanelId::new("model").expect("static panel ID is valid"),
+                title: "Model".into(),
+                default_side: PanelSide::Left,
+            },
+            PanelCatalogItem {
+                id: PanelId::new("entity-info").expect("static panel ID is valid"),
+                title: "Entity Info".into(),
+                default_side: PanelSide::Right,
+            },
+        ]
     }
 
     fn tool_catalog(&self) -> Vec<ToolCatalogItem> {
@@ -732,6 +756,60 @@ impl eframe::App for ArcApp {
             ui.add_space(4.0);
         });
         show_status_bar(ctx, &self.status_bar_content(), None);
+        let panel_catalog = Self::panel_catalog();
+        let panel_project = format_project_title(&self.project_name, self.project_dirty);
+        let panel_demo = match self.demo {
+            Demo::Cube => "Cube · 0.5 m",
+            Demo::Nurbs => "NURBS surface",
+        };
+        let object_count = self.scene.document.objects().len();
+        let triangle_count = self.scene.triangles.len() / 3;
+        let edge_count = self.scene.edge_lines.len() / 2;
+        let selected_count = self.selection.len();
+        show_panels(
+            ctx,
+            &mut self.panel_layout,
+            &panel_catalog,
+            |ui, panel| match panel.as_str() {
+                "model" => {
+                    ui.heading("Model");
+                    ui.label(panel_project.as_str());
+                    ui.separator();
+                    egui::Grid::new("model-panel-summary")
+                        .num_columns(2)
+                        .show(ui, |ui| {
+                            ui.label("Scene");
+                            ui.label(panel_demo);
+                            ui.end_row();
+                            ui.label("Objects");
+                            ui.label(object_count.to_string());
+                            ui.end_row();
+                            ui.label("Triangles");
+                            ui.label(triangle_count.to_string());
+                            ui.end_row();
+                            ui.label("Edges");
+                            ui.label(edge_count.to_string());
+                            ui.end_row();
+                        });
+                }
+                "entity-info" => {
+                    ui.heading("Entity Info");
+                    if selected_count == 0 {
+                        ui.label("No selection");
+                        ui.label(
+                            RichText::new("Select an object to inspect its properties.")
+                                .small()
+                                .color(Color32::GRAY),
+                        );
+                    } else {
+                        ui.label(format!("Selected objects: {selected_count}"));
+                    }
+                }
+                _ => {
+                    ui.label("Panel is unavailable in this build.");
+                }
+            },
+        );
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
@@ -808,6 +886,12 @@ impl eframe::App for ArcApp {
                 });
         }
         show_toolbar_editor(ctx, &mut self.toolbar_layout, &mut self.toolbar_editor);
+        show_panel_editor(
+            ctx,
+            &mut self.panel_layout,
+            &mut self.panel_editor,
+            &panel_catalog,
+        );
         if let Some(error) = self.error.clone() {
             egui::Window::new("Geometry error")
                 .collapsible(false)
@@ -822,6 +906,7 @@ impl eframe::App for ArcApp {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, TOOLBAR_LAYOUT_STORAGE_KEY, &self.toolbar_layout);
+        eframe::set_value(storage, PANEL_LAYOUT_STORAGE_KEY, &self.panel_layout);
     }
 }
 
@@ -830,6 +915,20 @@ fn load_toolbar_layout(storage: Option<&dyn eframe::Storage>) -> ToolbarLayout {
         .and_then(|storage| eframe::get_value(storage, TOOLBAR_LAYOUT_STORAGE_KEY))
         .unwrap_or_default();
     layout.repair_after_restore();
+    layout
+}
+
+fn load_panel_layout(
+    storage: Option<&dyn eframe::Storage>,
+    catalog: &[PanelCatalogItem],
+) -> PanelLayout {
+    let restored = storage.and_then(|storage| eframe::get_value(storage, PANEL_LAYOUT_STORAGE_KEY));
+    let mut layout = restored.unwrap_or_else(|| {
+        let mut layout = PanelLayout::default();
+        layout.reset(catalog);
+        layout
+    });
+    layout.repair_after_restore(catalog);
     layout
 }
 
@@ -919,5 +1018,26 @@ mod tests {
         let restored = load_toolbar_layout(Some(&storage));
         assert_eq!(restored.toolbars().len(), 1);
         assert_eq!(restored.toolbars().next().unwrap().name(), "Tools");
+    }
+
+    #[test]
+    fn panel_layout_round_trips_and_invalid_storage_uses_defaults() {
+        let catalog = ArcApp::panel_catalog();
+        let model = catalog
+            .iter()
+            .find(|panel| panel.id.as_str() == "model")
+            .unwrap();
+        let mut expected = PanelLayout::default();
+        expected.reset(&catalog);
+        expected.move_to(&model.id, PanelSide::Right);
+
+        let mut storage = MemoryStorage::default();
+        eframe::set_value(&mut storage, PANEL_LAYOUT_STORAGE_KEY, &expected);
+        let restored = load_panel_layout(Some(&storage), &catalog);
+        assert_eq!(restored.side_of(&model.id), Some(PanelSide::Right));
+
+        storage.set_string(PANEL_LAYOUT_STORAGE_KEY, "invalid RON".into());
+        let fallback = load_panel_layout(Some(&storage), &catalog);
+        assert_eq!(fallback.side_of(&model.id), Some(PanelSide::Left));
     }
 }

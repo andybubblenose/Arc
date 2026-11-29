@@ -15,6 +15,7 @@
 | `SnapService` | Implemented contract and `DocumentVertexSnapService` for source-vertex search accounting for viewport, DPI, visibility, geometry type, and world transform |
 | `DocumentCommand` / `CommandHistory` | Implemented atomic document modification and Undo/Redo; errors leave the document unchanged and a new edit clears Redo |
 | `PreviewOverlay` | Implemented renderer-independent temporary lines, markers, and labels cleared on completion/cancellation |
+| `PanelCatalogItem` / `PanelLayout` | Implemented internal Panel registration, constrained left/right placement, visibility, validated persistence, and rendering callbacks; not a stable extension ABI |
 | `CameraAction` / `NavigationProfile` | Independent Orbit/Pan/Zoom/SetFocalLength actions and input bindings |
 | `FormatAdapter` | Capabilities, import/export preparation, diagnostics, loss reporting |
 | `GeometryBackend` | Exact shape creation/storage, topological vertices, tessellation, serialization through the OCCT adapter |

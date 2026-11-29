@@ -15,6 +15,7 @@
 | `SnapService` | Реализованные контракт и `DocumentVertexSnapService` для поиска исходной вершины с учётом viewport, DPI, видимости, типа геометрии и world transform |
 | `DocumentCommand` / `CommandHistory` | Реализованное атомарное изменение документа и Undo/Redo; ошибка оставляет документ неизменным, новая правка очищает Redo |
 | `PreviewOverlay` | Реализованные независимые от renderer временные линии, маркеры и подписи, очищаемые при завершении/отмене |
+| `PanelCatalogItem` / `PanelLayout` | Реализованные внутренняя регистрация Panels, ограниченное размещение слева/справа, видимость, проверяемое persistence и callbacks отображения; это не стабильный ABI расширений |
 | `CameraAction` / `NavigationProfile` | Независимые действия Orbit/Pan/Zoom/SetFocalLength и их привязки к вводу |
 | `FormatAdapter` | Capabilities, подготовка импорта/экспорта, диагностика и отчёт потерь |
 | `GeometryBackend` | Создание/хранение точных форм, топологические вершины, тесселяция и сериализация через OCCT-адаптер |

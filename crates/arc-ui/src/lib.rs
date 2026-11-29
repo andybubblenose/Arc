@@ -5,10 +5,15 @@
 
 use egui::{Color32, Key, RichText};
 
+mod panels;
 mod status_bar;
 mod theme;
 mod toolbar;
 
+pub use panels::{
+    PanelCatalogItem, PanelEditorState, PanelId, PanelLayout, PanelSide, show_panel_editor,
+    show_panels,
+};
 pub use status_bar::{OperationProgress, StatusBarContent, StatusBarResult, show_status_bar};
 pub use theme::{icon_button, install_arc_ui, tool_icon};
 
