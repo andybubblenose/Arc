@@ -2,7 +2,7 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, Tape Measure, and the English Menu foundation. Customizable Toolbars, Panels, model placement, settings, and most file/edit operations below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, Tape Measure, and the English Menu/Toolbar foundations. Toolbar persistence/direct edge dragging, Panels, model placement, settings, and most file/edit operations below still describe agreed future behavior.
 
 ## Running the prototype
 
@@ -63,9 +63,9 @@ The Menu shell is implemented. `New` (Ctrl+N), `Navigation Help`, and `About Arc
 
 `Copy` records the selected objects without changing the document. `Cut` records them and deletes them as one undoable command. `Paste` starts the same placement preview used for imported models; `Paste in Place` creates copies at the original world transforms. New copies receive new object IDs, Esc cancels placement without changing the document, and one completed Cut or Paste produces one Undo step.
 
-The immutable Main Toolbar is the complete tool catalog, grouped by category. Its tools cannot be added, removed, or reordered. A user may create several named Toolbars through `Toolbars > Edit Toolbars`. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping it outside every Toolbar removes it. The same registered tool may appear in several user Toolbars. Every tool button is a fixed, equal square size and shows its name and shortcut in a tooltip.
+The implemented immutable Main Toolbar reads the tool registry and groups every currently registered tool by category; it currently contains Tape Measure. Its tools cannot be added, removed, or reordered. `Toolbars > Edit Toolbars` creates, renames, deletes, shows, hides, and resets several named user Toolbars. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping a user tool outside every drop zone removes it. The same registered tool may appear in several user Toolbars. Every tool button is a fixed 34-logical-pixel square and shows its name and shortcut in a tooltip.
 
-A user Toolbar can float or dock inside the top, bottom, left, or right window edge. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge. Layout, visibility, order, and overflow persist. Active-tool state remains clear, and temporary camera navigation does not replace the active tool.
+A user Toolbar can currently be assigned through Edit Toolbars to float or dock inside the top, bottom, left, or right window edge. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge, and overflowing contents scroll. Active-tool state remains clear, and temporary camera navigation does not replace the active tool. Directly dragging the Toolbar frame to an edge and persistence across application launches remain work for UI-004, which is still `IN_PROGRESS` pending those items and manual interaction verification.
 
 Panels are narrow application windows with their own interfaces. They may float or dock only at the left or right edge; top, bottom, and viewport-center docking are not valid. Several Panels can share a side as tabs or a vertical arrangement. `Panels > Edit Panels` controls visibility and resets the Panel layout. Panel registration is separate from the tool registry.
 

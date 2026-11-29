@@ -6,7 +6,9 @@ use arc_tools::{
     ToolEvent, ToolId, ToolKey, ToolRegistry, ViewportRay, register_tape_measure,
 };
 use arc_ui::{
-    AppCommand, CommandAvailability, format_project_title, keyboard_command, show_application_menu,
+    AppCommand, CommandAvailability, ToolCatalogItem, ToolbarEditorState, ToolbarLayout,
+    format_project_title, keyboard_command, show_application_menu, show_toolbar_editor,
+    show_toolbars,
 };
 use arc_viewport::{
     camera::{Camera, StandardView},
@@ -51,6 +53,8 @@ struct ArcApp {
     project_name: String,
     project_dirty: bool,
     show_about: bool,
+    toolbar_layout: ToolbarLayout,
+    toolbar_editor: ToolbarEditorState,
 }
 impl ArcApp {
     fn new(
@@ -99,6 +103,8 @@ impl ArcApp {
             project_name: "Untitled".into(),
             project_dirty: false,
             show_about: false,
+            toolbar_layout: ToolbarLayout::default(),
+            toolbar_editor: ToolbarEditorState::default(),
         })
     }
     fn fit(&mut self) {
@@ -147,6 +153,7 @@ impl ArcApp {
     fn command_availability(&self) -> CommandAvailability {
         let mut availability = CommandAvailability::default();
         availability.enable(AppCommand::New, true);
+        availability.enable(AppCommand::EditToolbars, true);
         availability.enable(AppCommand::NavigationHelp, true);
         availability.enable(AppCommand::About, true);
         availability
@@ -157,6 +164,7 @@ impl ArcApp {
             AppCommand::New => self.new_project(),
             AppCommand::NavigationHelp => self.show_help = true,
             AppCommand::About => self.show_about = true,
+            AppCommand::EditToolbars => self.toolbar_editor.open = true,
             AppCommand::Open
             | AppCommand::Save
             | AppCommand::SaveAs
@@ -169,11 +177,35 @@ impl ArcApp {
             | AppCommand::Paste
             | AppCommand::PasteInPlace
             | AppCommand::Preferences
-            | AppCommand::EditToolbars
             | AppCommand::EditPanels => {
                 debug_assert!(false, "disabled application command was dispatched");
             }
         }
+    }
+
+    fn tool_catalog(&self) -> Vec<ToolCatalogItem> {
+        self.tool_registry
+            .descriptors()
+            .map(|descriptor| ToolCatalogItem {
+                id: descriptor.id().as_str().to_owned(),
+                label: descriptor.label().to_owned(),
+                category: descriptor.category().to_owned(),
+                shortcut: descriptor.shortcut().map(|shortcut| {
+                    let mut value = String::new();
+                    if shortcut.control {
+                        value.push_str("Ctrl+");
+                    }
+                    if shortcut.shift {
+                        value.push_str("Shift+");
+                    }
+                    if shortcut.alt {
+                        value.push_str("Alt+");
+                    }
+                    value.push_str(&shortcut.key);
+                    value
+                }),
+            })
+            .collect()
     }
 
     fn activate_tool(&mut self, id: ToolId) {
@@ -542,6 +574,24 @@ impl eframe::App for ArcApp {
             "Arc — {project_title}"
         )));
 
+        let catalog = self.tool_catalog();
+        let active_tool = self
+            .tool_controller
+            .active_id()
+            .map(|id| id.as_str().to_owned());
+        let toolbar_result = show_toolbars(
+            ctx,
+            &mut self.toolbar_layout,
+            &catalog,
+            active_tool.as_deref(),
+        );
+        if let Some(id) = toolbar_result.activate_tool {
+            match ToolId::new(id) {
+                Ok(id) => self.activate_tool(id),
+                Err(error) => self.error = Some(error.to_string()),
+            }
+        }
+
         egui::TopBottomPanel::top("prototype-toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 for (tool, label) in [
@@ -553,14 +603,6 @@ impl eframe::App for ArcApp {
                         self.cancel_active_tool();
                         self.tool = tool;
                     }
-                }
-                let tape_active = self.tool_controller.active_id() == Some(&self.tape_measure_id);
-                if ui
-                    .selectable_label(tape_active, "Tape Measure  M")
-                    .on_hover_text("Select two vertices to measure their distance")
-                    .clicked()
-                {
-                    self.activate_tool(self.tape_measure_id.clone());
                 }
                 if ui.button("Fit All").on_hover_text("Shift+Z").clicked() {
                     self.fit();
@@ -730,6 +772,7 @@ impl eframe::App for ArcApp {
                     ui.label("Early preview 0.1 · Apache-2.0");
                 });
         }
+        show_toolbar_editor(ctx, &mut self.toolbar_layout, &mut self.toolbar_editor);
         if let Some(error) = self.error.clone() {
             egui::Window::new("Geometry error")
                 .collapsible(false)

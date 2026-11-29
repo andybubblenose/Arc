@@ -5,6 +5,14 @@
 
 use egui::{Color32, Key, RichText};
 
+mod toolbar;
+
+pub use toolbar::{
+    DockSide, ToolCatalogItem, ToolbarDragOrigin, ToolbarDragPayload, ToolbarEditorState,
+    ToolbarError, ToolbarId, ToolbarLayout, ToolbarPlacement, ToolbarUiResult, show_toolbar_editor,
+    show_toolbars,
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum AppCommand {
