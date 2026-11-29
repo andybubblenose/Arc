@@ -18,6 +18,8 @@ use arc_viewport::{
 use eframe::egui::{self, Color32, Key, PointerButton, RichText};
 use glam::{DVec2, DVec3};
 
+const TOOLBAR_LAYOUT_STORAGE_KEY: &str = "arc.toolbar-layout.v1";
+
 #[derive(Clone, Copy, PartialEq)]
 enum Demo {
     Cube,
@@ -78,6 +80,7 @@ impl ArcApp {
         cc.egui_ctx.set_style(style);
         let mut tool_registry = ToolRegistry::default();
         let tape_measure_id = register_tape_measure(&mut tool_registry)?;
+        let toolbar_layout = load_toolbar_layout(cc.storage);
         Ok(Self {
             scene,
             renderer,
@@ -103,7 +106,7 @@ impl ArcApp {
             project_name: "Untitled".into(),
             project_dirty: false,
             show_about: false,
-            toolbar_layout: ToolbarLayout::default(),
+            toolbar_layout,
             toolbar_editor: ToolbarEditorState::default(),
         })
     }
@@ -784,6 +787,18 @@ impl eframe::App for ArcApp {
                 });
         }
     }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, TOOLBAR_LAYOUT_STORAGE_KEY, &self.toolbar_layout);
+    }
+}
+
+fn load_toolbar_layout(storage: Option<&dyn eframe::Storage>) -> ToolbarLayout {
+    let mut layout: ToolbarLayout = storage
+        .and_then(|storage| eframe::get_value(storage, TOOLBAR_LAYOUT_STORAGE_KEY))
+        .unwrap_or_default();
+    layout.repair_after_restore();
+    layout
 }
 
 fn preview_color(color: [f32; 4]) -> Color32 {
@@ -808,4 +823,58 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(ArcApp::new(cc)?))),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+    use arc_ui::{DockSide, ToolbarPlacement};
+    use eframe::Storage;
+
+    #[derive(Default)]
+    struct MemoryStorage(HashMap<String, String>);
+
+    impl eframe::Storage for MemoryStorage {
+        fn get_string(&self, key: &str) -> Option<String> {
+            self.0.get(key).cloned()
+        }
+
+        fn set_string(&mut self, key: &str, value: String) {
+            self.0.insert(key.to_owned(), value);
+        }
+
+        fn flush(&mut self) {}
+    }
+
+    #[test]
+    fn toolbar_layout_round_trips_through_eframe_storage() {
+        let mut expected = ToolbarLayout::default();
+        let custom = expected.create("Modeling").unwrap();
+        expected
+            .set_placement(custom, ToolbarPlacement::Docked(DockSide::Left))
+            .unwrap();
+        let mut storage = MemoryStorage::default();
+        eframe::set_value(&mut storage, TOOLBAR_LAYOUT_STORAGE_KEY, &expected);
+
+        let restored = load_toolbar_layout(Some(&storage));
+        let restored_custom = restored
+            .toolbars()
+            .find(|toolbar| toolbar.name() == "Modeling")
+            .unwrap();
+        assert_eq!(
+            restored_custom.placement(),
+            ToolbarPlacement::Docked(DockSide::Left)
+        );
+    }
+
+    #[test]
+    fn invalid_persisted_toolbar_layout_falls_back_to_defaults() {
+        let mut storage = MemoryStorage::default();
+        storage.set_string(TOOLBAR_LAYOUT_STORAGE_KEY, "invalid RON".into());
+        let restored = load_toolbar_layout(Some(&storage));
+        assert_eq!(restored.toolbars().len(), 1);
+        assert_eq!(restored.toolbars().next().unwrap().name(), "Tools");
+    }
 }

@@ -1,10 +1,11 @@
 use std::{fmt, sync::Arc};
 
 use egui::{Color32, DragAndDrop, Frame, Id, RichText, Vec2};
+use serde::{Deserialize, Serialize};
 
 pub const TOOL_BUTTON_SIZE: f32 = 34.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ToolbarId(u64);
 
 impl ToolbarId {
@@ -13,7 +14,7 @@ impl ToolbarId {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DockSide {
     Top,
     Bottom,
@@ -38,7 +39,7 @@ impl DockSide {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum ToolbarPlacement {
     Docked(DockSide),
     Floating { x: f32, y: f32 },
@@ -50,7 +51,7 @@ impl Default for ToolbarPlacement {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct UserToolbar {
     id: ToolbarId,
     name: String,
@@ -106,10 +107,15 @@ impl fmt::Display for ToolbarError {
 
 impl std::error::Error for ToolbarError {}
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ToolbarLayout {
     toolbars: Vec<UserToolbar>,
+    #[serde(skip, default = "default_next_toolbar_id")]
     next_id: u64,
+}
+
+const fn default_next_toolbar_id() -> u64 {
+    1
 }
 
 impl Default for ToolbarLayout {
@@ -135,11 +141,7 @@ impl ToolbarLayout {
     pub fn create(&mut self, name: impl Into<String>) -> Result<ToolbarId, ToolbarError> {
         let name = normalize_name(name.into())?;
         self.validate_unique_name(&name, None)?;
-        let id = ToolbarId(self.next_id);
-        let next_id = self
-            .next_id
-            .checked_add(1)
-            .ok_or(ToolbarError::IdExhausted)?;
+        let id = self.allocate_id()?;
         self.toolbars.push(UserToolbar {
             id,
             name,
@@ -147,8 +149,37 @@ impl ToolbarLayout {
             placement: ToolbarPlacement::Docked(DockSide::Top),
             tools: Vec::new(),
         });
-        self.next_id = next_id;
         Ok(id)
+    }
+
+    pub fn repair_after_restore(&mut self) {
+        let mut ids = Vec::new();
+        let mut names = Vec::<String>::new();
+        self.toolbars.retain_mut(|toolbar| {
+            let Ok(name) = normalize_name(std::mem::take(&mut toolbar.name)) else {
+                return false;
+            };
+            if toolbar.id.get() == 0
+                || ids.contains(&toolbar.id)
+                || names.iter().any(|known| known.eq_ignore_ascii_case(&name))
+            {
+                return false;
+            }
+            toolbar.name = name;
+            if let ToolbarPlacement::Floating { x, y } = toolbar.placement
+                && (!x.is_finite() || !y.is_finite())
+            {
+                toolbar.placement = ToolbarPlacement::default();
+            }
+            toolbar.tools.retain(|tool| !tool.trim().is_empty());
+            ids.push(toolbar.id);
+            names.push(toolbar.name.clone());
+            true
+        });
+        self.next_id = default_next_toolbar_id();
+        if self.toolbars.is_empty() {
+            self.reset();
+        }
     }
 
     pub fn rename(&mut self, id: ToolbarId, name: impl Into<String>) -> Result<(), ToolbarError> {
@@ -246,6 +277,22 @@ impl ToolbarLayout {
             .iter_mut()
             .find(|toolbar| toolbar.id == id)
             .ok_or(ToolbarError::ToolbarNotFound(id))
+    }
+
+    fn allocate_id(&mut self) -> Result<ToolbarId, ToolbarError> {
+        let start = self.next_id.max(1);
+        let mut candidate = start;
+        loop {
+            let id = ToolbarId(candidate);
+            if self.toolbar(id).is_none() {
+                self.next_id = candidate.wrapping_add(1).max(1);
+                return Ok(id);
+            }
+            candidate = candidate.wrapping_add(1).max(1);
+            if candidate == start {
+                return Err(ToolbarError::IdExhausted);
+            }
+        }
     }
 
     fn validate_unique_name(
@@ -755,5 +802,39 @@ mod tests {
             .unwrap();
         layout.remove_missing_tools(&["known".into()]);
         assert_eq!(layout.toolbar(toolbar).unwrap().tools(), ["known"]);
+    }
+
+    #[test]
+    fn restored_layout_repairs_invalid_entries_and_allocates_fresh_ids() {
+        let mut layout = ToolbarLayout {
+            toolbars: vec![
+                UserToolbar {
+                    id: ToolbarId(7),
+                    name: "  Modeling  ".into(),
+                    visible: true,
+                    placement: ToolbarPlacement::Floating {
+                        x: f32::NAN,
+                        y: 20.0,
+                    },
+                    tools: vec!["measure.tape".into(), " ".into()],
+                },
+                UserToolbar {
+                    id: ToolbarId(7),
+                    name: "Duplicate".into(),
+                    visible: true,
+                    placement: ToolbarPlacement::default(),
+                    tools: Vec::new(),
+                },
+            ],
+            next_id: 7,
+        };
+        layout.repair_after_restore();
+        let restored = layout.toolbars().next().unwrap();
+        assert_eq!(restored.name(), "Modeling");
+        assert_eq!(restored.placement(), ToolbarPlacement::default());
+        assert_eq!(restored.tools(), ["measure.tape"]);
+        let restored_id = restored.id();
+        let created = layout.create("New").unwrap();
+        assert_ne!(created, restored_id);
     }
 }
