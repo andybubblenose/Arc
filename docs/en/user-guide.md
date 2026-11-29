@@ -55,7 +55,7 @@ The top Menu contains the Logo, active project name, and these menus:
 |---|---|
 | File | New, Open, Save, Save As, Import, Export |
 | Edit | Undo, Redo, Copy, Cut, Paste, Paste in Place, Preferences |
-| Toolbars | Edit Toolbars |
+| Toolbars | Visibility checkboxes for user Toolbars; Edit Toolbars |
 | Panels | Edit Panels |
 | Help | Help and product information commands; exact contents are defined with documentation delivery |
 
@@ -63,9 +63,9 @@ The Menu shell is implemented. `New` (Ctrl+N), `Navigation Help`, and `About Arc
 
 `Copy` records the selected objects without changing the document. `Cut` records them and deletes them as one undoable command. `Paste` starts the same placement preview used for imported models; `Paste in Place` creates copies at the original world transforms. New copies receive new object IDs, Esc cancels placement without changing the document, and one completed Cut or Paste produces one Undo step.
 
-The implemented immutable Main Toolbar reads the tool registry and groups every currently registered tool by category; it currently contains Tape Measure. Its tools cannot be added, removed, or reordered. `Toolbars > Edit Toolbars` creates, renames, deletes, shows, hides, and resets several named user Toolbars. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping a user tool outside every drop zone removes it. The same registered tool may appear in several user Toolbars. Every tool button is a fixed 34-logical-pixel square and shows its name and shortcut in a tooltip.
+The implemented immutable Main Toolbar reads the tool registry and groups every currently registered tool with category separators; it currently contains Tape Measure. Its tools cannot be added, removed, or reordered. The `Toolbars` menu directly shows or hides user Toolbars. `Toolbars > Edit Toolbars` follows the SketchUp Windows organization with `Toolbars` and `Options` tabs: create, rename, delete, reset one/reset all, choose placement, show or hide screen tips, and choose equal 28- or 34-logical-pixel buttons. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping a user tool outside every drop zone removes it.
 
-A user Toolbar can be assigned through Edit Toolbars or dragged by its dotted handle. Releasing the handle near the top, bottom, left, or right window edge docks it; releasing it away from an edge makes it floating. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge, and overflowing contents scroll. Layout, visibility, order, floating position, and tool references persist across application launches; invalid persisted data falls back safely and missing tools are removed. Active-tool state remains clear, and temporary camera navigation does not replace the active tool. UI-004 remains `IN_PROGRESS` pending manual interaction verification.
+A user Toolbar can be assigned through Edit Toolbars or dragged by its small gray dotted handle. Releasing the handle near the top, bottom, left, or right window edge docks it; releasing it away from an edge makes it floating. Docked bars are compact, omit their names, and share one host per occupied edge; floating bars show their names. Bars are horizontal at top/bottom and vertical at left/right, multiple bars can share an edge, and overflowing hosts scroll. Layout, visibility, order, options, floating position, and tool references persist across application launches; invalid persisted data falls back safely and missing tools are removed. Active-tool state remains clear, and temporary camera navigation does not replace the active tool. UI-004 remains `IN_PROGRESS` pending manual interaction verification.
 
 Panels are narrow application windows with their own interfaces. They may float or dock only at the left or right edge; top, bottom, and viewport-center docking are not valid. Several Panels can share a side as tabs or a vertical arrangement. `Panels > Edit Panels` controls visibility and resets the Panel layout. Panel registration is separate from the tool registry.
 

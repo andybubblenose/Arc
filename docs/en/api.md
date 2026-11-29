@@ -2,7 +2,7 @@
 
 [Русский](../ru/api.md) · [Home](../../README.md)
 
-**Status:** the internal tool foundation and Tape Measure are implemented in `arc-tools`: validated registry metadata and factories, lifecycle control, input-priority routing, source-vertex snapping with occlusion checks, renderer-independent previews, and a queue for confirmed `DocumentCommand` edits. `arc-app` activates the registered tool, routes viewport input, and renders its preview overlay. Reversible command history is implemented in `arc-document`. Customizable Toolbars are not implemented yet; the example below describes the implemented behavior. Stable ABI, DLL loading, and external script execution are outside M1.
+**Status:** the internal tool foundation and Tape Measure are implemented in `arc-tools`: validated registry metadata and factories, lifecycle control, input-priority routing, source-vertex snapping with occlusion checks, renderer-independent previews, and a queue for confirmed `DocumentCommand` edits. `arc-app` activates the registered tool, routes viewport input, and renders its preview overlay. Reversible command history is implemented in `arc-document`. Registry-driven customizable Toolbars are implemented as an internal UI API; stable ABI, DLL loading, and external script execution are outside M1.
 
 ## Boundaries
 

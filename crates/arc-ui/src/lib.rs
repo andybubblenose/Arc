@@ -9,8 +9,8 @@ mod toolbar;
 
 pub use toolbar::{
     DockSide, ToolCatalogItem, ToolbarDragOrigin, ToolbarDragPayload, ToolbarEditorState,
-    ToolbarError, ToolbarId, ToolbarLayout, ToolbarPlacement, ToolbarUiResult, show_toolbar_editor,
-    show_toolbars,
+    ToolbarError, ToolbarId, ToolbarLayout, ToolbarOptions, ToolbarPlacement, ToolbarUiResult,
+    show_toolbar_editor, show_toolbars,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,6 +80,7 @@ pub fn show_application_menu(
     project_name: &str,
     dirty: bool,
     availability: &CommandAvailability,
+    toolbar_layout: &mut ToolbarLayout,
 ) -> Option<AppCommand> {
     let mut selected = None;
     egui::TopBottomPanel::top("application-menu")
@@ -208,6 +209,15 @@ pub fn show_application_menu(
                     );
                 });
                 ui.menu_button("Toolbars", |ui| {
+                    let toolbars = toolbar_layout.toolbars().cloned().collect::<Vec<_>>();
+                    for toolbar in toolbars {
+                        let mut visible = toolbar.visible();
+                        if ui.checkbox(&mut visible, toolbar.name()).changed() {
+                            let _ = toolbar_layout.set_visible(toolbar.id(), visible);
+                            ui.close();
+                        }
+                    }
+                    ui.separator();
                     menu_item(
                         ui,
                         &mut selected,
@@ -410,7 +420,14 @@ mod tests {
             let mut availability = CommandAvailability::default();
             availability.enable(AppCommand::New, true);
             let output = context.run(egui::RawInput::default(), |context| {
-                show_application_menu(context, "Untitled", true, &availability);
+                let mut toolbar_layout = ToolbarLayout::default();
+                show_application_menu(
+                    context,
+                    "Untitled",
+                    true,
+                    &availability,
+                    &mut toolbar_layout,
+                );
             });
             assert!(!output.shapes.is_empty());
         }

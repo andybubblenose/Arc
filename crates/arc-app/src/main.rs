@@ -566,9 +566,14 @@ impl ArcApp {
 impl eframe::App for ArcApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let availability = self.command_availability();
-        let requested =
-            show_application_menu(ctx, &self.project_name, self.project_dirty, &availability)
-                .or_else(|| keyboard_command(ctx, &availability));
+        let requested = show_application_menu(
+            ctx,
+            &self.project_name,
+            self.project_dirty,
+            &availability,
+            &mut self.toolbar_layout,
+        )
+        .or_else(|| keyboard_command(ctx, &availability));
         if let Some(command) = requested {
             self.dispatch_app_command(command);
         }
@@ -830,7 +835,7 @@ mod tests {
     use std::collections::HashMap;
 
     use super::*;
-    use arc_ui::{DockSide, ToolbarPlacement};
+    use arc_ui::{DockSide, ToolbarOptions, ToolbarPlacement};
     use eframe::Storage;
 
     #[derive(Default)]
@@ -855,6 +860,10 @@ mod tests {
         expected
             .set_placement(custom, ToolbarPlacement::Docked(DockSide::Left))
             .unwrap();
+        expected.set_options(ToolbarOptions {
+            show_tooltips: false,
+            large_buttons: false,
+        });
         let mut storage = MemoryStorage::default();
         eframe::set_value(&mut storage, TOOLBAR_LAYOUT_STORAGE_KEY, &expected);
 
@@ -866,6 +875,13 @@ mod tests {
         assert_eq!(
             restored_custom.placement(),
             ToolbarPlacement::Docked(DockSide::Left)
+        );
+        assert_eq!(
+            restored.options(),
+            ToolbarOptions {
+                show_tooltips: false,
+                large_buttons: false,
+            }
         );
     }
 

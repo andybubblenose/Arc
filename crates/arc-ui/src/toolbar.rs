@@ -3,7 +3,8 @@ use std::{fmt, sync::Arc};
 use egui::{Color32, DragAndDrop, Frame, Id, Pos2, Rect, RichText, Vec2};
 use serde::{Deserialize, Serialize};
 
-pub const TOOL_BUTTON_SIZE: f32 = 34.0;
+pub const LARGE_TOOL_BUTTON_SIZE: f32 = 34.0;
+pub const SMALL_TOOL_BUTTON_SIZE: f32 = 28.0;
 const DOCK_SNAP_DISTANCE: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -44,6 +45,31 @@ impl DockSide {
 pub enum ToolbarPlacement {
     Docked(DockSide),
     Floating { x: f32, y: f32 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolbarOptions {
+    pub show_tooltips: bool,
+    pub large_buttons: bool,
+}
+
+impl Default for ToolbarOptions {
+    fn default() -> Self {
+        Self {
+            show_tooltips: true,
+            large_buttons: true,
+        }
+    }
+}
+
+impl ToolbarOptions {
+    fn button_size(self) -> f32 {
+        if self.large_buttons {
+            LARGE_TOOL_BUTTON_SIZE
+        } else {
+            SMALL_TOOL_BUTTON_SIZE
+        }
+    }
 }
 
 impl Default for ToolbarPlacement {
@@ -111,6 +137,8 @@ impl std::error::Error for ToolbarError {}
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ToolbarLayout {
     toolbars: Vec<UserToolbar>,
+    #[serde(default)]
+    options: ToolbarOptions,
     #[serde(skip, default = "default_next_toolbar_id")]
     next_id: u64,
 }
@@ -123,6 +151,7 @@ impl Default for ToolbarLayout {
     fn default() -> Self {
         let mut layout = Self {
             toolbars: Vec::new(),
+            options: ToolbarOptions::default(),
             next_id: 1,
         };
         layout.reset();
@@ -137,6 +166,14 @@ impl ToolbarLayout {
 
     pub fn toolbar(&self, id: ToolbarId) -> Option<&UserToolbar> {
         self.toolbars.iter().find(|toolbar| toolbar.id == id)
+    }
+
+    pub fn options(&self) -> ToolbarOptions {
+        self.options
+    }
+
+    pub fn set_options(&mut self, options: ToolbarOptions) {
+        self.options = options;
     }
 
     pub fn create(&mut self, name: impl Into<String>) -> Result<ToolbarId, ToolbarError> {
@@ -211,6 +248,11 @@ impl ToolbarLayout {
         placement: ToolbarPlacement,
     ) -> Result<(), ToolbarError> {
         self.toolbar_mut(id)?.placement = placement;
+        Ok(())
+    }
+
+    pub fn clear_tools(&mut self, id: ToolbarId) -> Result<(), ToolbarError> {
+        self.toolbar_mut(id)?.tools.clear();
         Ok(())
     }
 
@@ -347,10 +389,19 @@ pub struct ToolCatalogItem {
     pub shortcut: Option<String>,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ToolbarEditorTab {
+    #[default]
+    Toolbars,
+    Options,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct ToolbarEditorState {
     pub open: bool,
-    new_name: String,
+    tab: ToolbarEditorTab,
+    selected: Option<ToolbarId>,
+    name: String,
     error: Option<String>,
 }
 
@@ -370,8 +421,9 @@ pub fn show_toolbars(
         .map(|item| item.id.clone())
         .collect::<Vec<_>>();
     layout.remove_missing_tools(&registered);
+    let options = layout.options();
     let mut result = ToolbarUiResult::default();
-    show_main_toolbar(context, catalog, active_tool, &mut result);
+    show_main_toolbar(context, catalog, active_tool, options, &mut result);
 
     let snapshots = layout
         .toolbars()
@@ -381,96 +433,49 @@ pub fn show_toolbars(
     let mut drops = Vec::new();
     let mut floating_updates = Vec::new();
     let mut hidden = Vec::new();
-    for toolbar in snapshots {
-        let vertical =
-            matches!(toolbar.placement, ToolbarPlacement::Docked(side) if side.vertical());
-        match toolbar.placement {
-            ToolbarPlacement::Docked(DockSide::Top) => {
-                egui::TopBottomPanel::top(Id::new(("user-toolbar-top", toolbar.id.get()))).show(
-                    context,
-                    |ui| {
-                        toolbar_row(
-                            ui,
-                            &toolbar,
-                            catalog,
-                            active_tool,
-                            vertical,
-                            &mut result,
-                            &mut drops,
-                        )
-                    },
-                );
-            }
-            ToolbarPlacement::Docked(DockSide::Bottom) => {
-                egui::TopBottomPanel::bottom(Id::new(("user-toolbar-bottom", toolbar.id.get())))
-                    .show(context, |ui| {
-                        toolbar_row(
-                            ui,
-                            &toolbar,
-                            catalog,
-                            active_tool,
-                            vertical,
-                            &mut result,
-                            &mut drops,
-                        )
-                    });
-            }
-            ToolbarPlacement::Docked(DockSide::Left) => {
-                egui::SidePanel::left(Id::new(("user-toolbar-left", toolbar.id.get())))
-                    .resizable(false)
-                    .show(context, |ui| {
-                        toolbar_row(
-                            ui,
-                            &toolbar,
-                            catalog,
-                            active_tool,
-                            vertical,
-                            &mut result,
-                            &mut drops,
-                        )
-                    });
-            }
-            ToolbarPlacement::Docked(DockSide::Right) => {
-                egui::SidePanel::right(Id::new(("user-toolbar-right", toolbar.id.get())))
-                    .resizable(false)
-                    .show(context, |ui| {
-                        toolbar_row(
-                            ui,
-                            &toolbar,
-                            catalog,
-                            active_tool,
-                            vertical,
-                            &mut result,
-                            &mut drops,
-                        )
-                    });
-            }
-            ToolbarPlacement::Floating { x, y } => {
-                let mut open = true;
-                if let Some(inner) = egui::Window::new(toolbar.name.clone())
-                    .id(Id::new(("user-toolbar-floating", toolbar.id.get())))
-                    .default_pos(egui::pos2(x, y))
-                    .resizable(false)
-                    .collapsible(false)
-                    .open(&mut open)
-                    .show(context, |ui| {
-                        toolbar_row(
-                            ui,
-                            &toolbar,
-                            catalog,
-                            active_tool,
-                            false,
-                            &mut result,
-                            &mut drops,
-                        )
-                    })
-                {
-                    floating_updates.push((toolbar.id, inner.response.rect.min));
-                }
-                if !open {
-                    hidden.push(toolbar.id);
-                }
-            }
+    for side in DockSide::ALL {
+        show_dock_host(
+            context,
+            side,
+            &snapshots,
+            catalog,
+            active_tool,
+            options,
+            &mut result,
+            &mut drops,
+        );
+    }
+    for toolbar in snapshots
+        .iter()
+        .filter(|toolbar| matches!(toolbar.placement, ToolbarPlacement::Floating { .. }))
+    {
+        let ToolbarPlacement::Floating { x, y } = toolbar.placement else {
+            unreachable!();
+        };
+        let mut open = true;
+        if let Some(inner) = egui::Window::new(toolbar.name.clone())
+            .id(Id::new(("user-toolbar-floating", toolbar.id.get())))
+            .default_pos(egui::pos2(x, y))
+            .resizable(false)
+            .collapsible(false)
+            .open(&mut open)
+            .show(context, |ui| {
+                toolbar_strip(
+                    ui,
+                    toolbar,
+                    catalog,
+                    active_tool,
+                    false,
+                    options,
+                    &mut result,
+                    &mut drops,
+                )
+            })
+        {
+            floating_updates.push((toolbar.id, inner.response.rect.min));
+        }
+        if !open {
+            hidden.push(toolbar.id);
         }
     }
 
@@ -493,7 +498,8 @@ pub fn show_toolbars(
         if let Some(payload) = DragAndDrop::take_payload::<ToolbarMovePayload>(context)
             && let Some(position) = context.pointer_interact_pos()
         {
-            let placement = placement_for_drop(context.content_rect(), position);
+            let placement =
+                placement_for_drop(context.content_rect(), position, options.button_size());
             let _ = layout.set_placement(payload.toolbar, placement);
         }
         if let Some(payload) = DragAndDrop::take_payload::<ToolbarDragPayload>(context) {
@@ -503,72 +509,169 @@ pub fn show_toolbars(
     result
 }
 
+#[allow(clippy::too_many_arguments)]
+fn show_dock_host(
+    context: &egui::Context,
+    side: DockSide,
+    toolbars: &[UserToolbar],
+    catalog: &[ToolCatalogItem],
+    active_tool: Option<&str>,
+    options: ToolbarOptions,
+    result: &mut ToolbarUiResult,
+    drops: &mut Vec<(ToolbarId, usize, Arc<ToolbarDragPayload>)>,
+) {
+    let docked = toolbars
+        .iter()
+        .filter(|toolbar| toolbar.placement == ToolbarPlacement::Docked(side))
+        .collect::<Vec<_>>();
+    if docked.is_empty() {
+        return;
+    }
+    let size = options.button_size() + 10.0;
+    let add = |ui: &mut egui::Ui,
+               result: &mut ToolbarUiResult,
+               drops: &mut Vec<(ToolbarId, usize, Arc<ToolbarDragPayload>)>| {
+        egui::ScrollArea::both()
+            .auto_shrink([true; 2])
+            .show(ui, |ui| {
+                if side.vertical() {
+                    ui.horizontal(|ui| {
+                        for toolbar in &docked {
+                            toolbar_strip(
+                                ui,
+                                toolbar,
+                                catalog,
+                                active_tool,
+                                true,
+                                options,
+                                result,
+                                drops,
+                            );
+                            ui.separator();
+                        }
+                    });
+                } else {
+                    ui.horizontal(|ui| {
+                        for toolbar in &docked {
+                            toolbar_strip(
+                                ui,
+                                toolbar,
+                                catalog,
+                                active_tool,
+                                false,
+                                options,
+                                result,
+                                drops,
+                            );
+                            ui.separator();
+                        }
+                    });
+                }
+            });
+    };
+    match side {
+        DockSide::Top => {
+            egui::TopBottomPanel::top("toolbar-dock-top")
+                .exact_height(size)
+                .show(context, |ui| add(ui, result, drops));
+        }
+        DockSide::Bottom => {
+            egui::TopBottomPanel::bottom("toolbar-dock-bottom")
+                .exact_height(size)
+                .show(context, |ui| add(ui, result, drops));
+        }
+        DockSide::Left => {
+            egui::SidePanel::left("toolbar-dock-left")
+                .exact_width(size * docked.len() as f32)
+                .resizable(false)
+                .show(context, |ui| add(ui, result, drops));
+        }
+        DockSide::Right => {
+            egui::SidePanel::right("toolbar-dock-right")
+                .exact_width(size * docked.len() as f32)
+                .resizable(false)
+                .show(context, |ui| add(ui, result, drops));
+        }
+    }
+}
+
 fn show_main_toolbar(
     context: &egui::Context,
     catalog: &[ToolCatalogItem],
     active_tool: Option<&str>,
+    options: ToolbarOptions,
     result: &mut ToolbarUiResult,
 ) {
-    egui::TopBottomPanel::top("main-toolbar").show(context, |ui| {
-        egui::ScrollArea::horizontal().show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("Main").strong());
-                ui.separator();
-                let mut category = None;
-                for item in catalog {
-                    if category != Some(item.category.as_str()) {
-                        if category.is_some() {
-                            ui.separator();
+    egui::TopBottomPanel::top("main-toolbar")
+        .exact_height(options.button_size() + 10.0)
+        .show(context, |ui| {
+            egui::ScrollArea::horizontal().show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut category = None;
+                    for item in catalog {
+                        if category != Some(item.category.as_str()) {
+                            if category.is_some() {
+                                ui.separator();
+                            }
+                            category = Some(item.category.as_str());
                         }
-                        ui.label(RichText::new(&item.category).small().color(Color32::GRAY));
-                        category = Some(item.category.as_str());
+                        let drag = ui.dnd_drag_source(
+                            Id::new(("main-tool", &item.id)),
+                            ToolbarDragPayload {
+                                tool_id: item.id.clone(),
+                                origin: ToolbarDragOrigin::Main,
+                            },
+                            |ui| {
+                                tool_button(
+                                    ui,
+                                    item,
+                                    active_tool == Some(item.id.as_str()),
+                                    options,
+                                )
+                            },
+                        );
+                        if drag.inner.clicked() {
+                            result.activate_tool = Some(item.id.clone());
+                        }
                     }
-                    let drag = ui.dnd_drag_source(
-                        Id::new(("main-tool", &item.id)),
-                        ToolbarDragPayload {
-                            tool_id: item.id.clone(),
-                            origin: ToolbarDragOrigin::Main,
-                        },
-                        |ui| tool_button(ui, item, active_tool == Some(item.id.as_str())),
-                    );
-                    if drag.inner.clicked() {
-                        result.activate_tool = Some(item.id.clone());
-                    }
-                }
+                });
             });
         });
-    });
 }
 
 #[allow(clippy::too_many_arguments)]
-fn toolbar_row(
+fn toolbar_strip(
     ui: &mut egui::Ui,
     toolbar: &UserToolbar,
     catalog: &[ToolCatalogItem],
     active_tool: Option<&str>,
     vertical: bool,
+    options: ToolbarOptions,
     result: &mut ToolbarUiResult,
     drops: &mut Vec<(ToolbarId, usize, Arc<ToolbarDragPayload>)>,
 ) {
     let add = |ui: &mut egui::Ui,
                result: &mut ToolbarUiResult,
                drops: &mut Vec<(ToolbarId, usize, Arc<ToolbarDragPayload>)>| {
-        ui.dnd_drag_source(
+        let handle = ui.dnd_drag_source(
             Id::new(("toolbar-move-handle", toolbar.id.get())),
             ToolbarMovePayload {
                 toolbar: toolbar.id,
             },
             |ui| {
-                ui.label(RichText::new("⠿").strong())
-                    .on_hover_text("Drag toolbar to dock or float");
+                ui.label(RichText::new("\u{283f}").color(Color32::GRAY));
             },
         );
-        ui.label(RichText::new(&toolbar.name).small());
+        if options.show_tooltips {
+            handle
+                .response
+                .on_hover_text(format!("{} — drag to dock or float", toolbar.name));
+        }
         for index in 0..=toolbar.tools.len() {
             let slot_size = if vertical {
-                Vec2::new(TOOL_BUTTON_SIZE, 6.0)
+                Vec2::new(options.button_size(), 4.0)
             } else {
-                Vec2::new(6.0, TOOL_BUTTON_SIZE)
+                Vec2::new(4.0, options.button_size())
             };
             let (_, payload) = ui.dnd_drop_zone::<ToolbarDragPayload, _>(Frame::new(), |ui| {
                 ui.allocate_space(slot_size);
@@ -588,9 +691,11 @@ fn toolbar_row(
                         },
                     },
                     |ui| match item {
-                        Some(item) => tool_button(ui, item, active_tool == Some(item.id.as_str())),
+                        Some(item) => {
+                            tool_button(ui, item, active_tool == Some(item.id.as_str()), options)
+                        }
                         None => ui
-                            .add_sized([TOOL_BUTTON_SIZE; 2], egui::Button::new("?"))
+                            .add_sized([options.button_size(); 2], egui::Button::new("?"))
                             .on_hover_text("Missing tool"),
                     },
                 );
@@ -602,17 +707,13 @@ fn toolbar_row(
     };
 
     if vertical {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.vertical(|ui| add(ui, result, drops));
-        });
+        ui.vertical(|ui| add(ui, result, drops));
     } else {
-        egui::ScrollArea::horizontal().show(ui, |ui| {
-            ui.horizontal(|ui| add(ui, result, drops));
-        });
+        ui.horizontal(|ui| add(ui, result, drops));
     }
 }
 
-fn placement_for_drop(window: Rect, position: Pos2) -> ToolbarPlacement {
+fn placement_for_drop(window: Rect, position: Pos2, button_size: f32) -> ToolbarPlacement {
     let edges = [
         ((position.y - window.top()).abs(), DockSide::Top),
         ((position.y - window.bottom()).abs(), DockSide::Bottom),
@@ -627,13 +728,18 @@ fn placement_for_drop(window: Rect, position: Pos2) -> ToolbarPlacement {
         ToolbarPlacement::Docked(side)
     } else {
         ToolbarPlacement::Floating {
-            x: (position.x - TOOL_BUTTON_SIZE).clamp(window.left(), window.right()),
-            y: (position.y - TOOL_BUTTON_SIZE / 2.0).clamp(window.top(), window.bottom()),
+            x: (position.x - button_size).clamp(window.left(), window.right()),
+            y: (position.y - button_size / 2.0).clamp(window.top(), window.bottom()),
         }
     }
 }
 
-fn tool_button(ui: &mut egui::Ui, item: &ToolCatalogItem, active: bool) -> egui::Response {
+fn tool_button(
+    ui: &mut egui::Ui,
+    item: &ToolCatalogItem,
+    active: bool,
+    options: ToolbarOptions,
+) -> egui::Response {
     let icon = item
         .label
         .split_whitespace()
@@ -644,11 +750,15 @@ fn tool_button(ui: &mut egui::Ui, item: &ToolCatalogItem, active: bool) -> egui:
         Some(shortcut) => format!("{} ({shortcut})", item.label),
         None => item.label.clone(),
     };
-    ui.add_sized(
-        [TOOL_BUTTON_SIZE; 2],
+    let response = ui.add_sized(
+        [options.button_size(); 2],
         egui::Button::new(icon).selected(active),
-    )
-    .on_hover_text(tooltip)
+    );
+    if options.show_tooltips {
+        response.on_hover_text(tooltip)
+    } else {
+        response
+    }
 }
 
 pub fn show_toolbar_editor(
@@ -662,76 +772,137 @@ pub fn show_toolbar_editor(
     let mut open = state.open;
     egui::Window::new("Edit Toolbars")
         .open(&mut open)
-        .default_width(420.0)
+        .default_width(460.0)
         .show(context, |ui| {
             ui.horizontal(|ui| {
-                ui.label("New toolbar");
-                ui.text_edit_singleline(&mut state.new_name);
-                if ui.button("Create").clicked() {
-                    match layout.create(&state.new_name) {
-                        Ok(_) => {
-                            state.new_name.clear();
-                            state.error = None;
-                        }
-                        Err(error) => state.error = Some(error.to_string()),
-                    }
-                }
-                if ui.button("Reset Layout").clicked() {
-                    layout.reset();
-                    state.error = None;
-                }
+                ui.selectable_value(&mut state.tab, ToolbarEditorTab::Toolbars, "Toolbars");
+                ui.selectable_value(&mut state.tab, ToolbarEditorTab::Options, "Options");
             });
+            ui.separator();
             if let Some(error) = &state.error {
                 ui.colored_label(ui.visuals().error_fg_color, error);
             }
-            ui.separator();
-
-            let snapshots = layout.toolbars().cloned().collect::<Vec<_>>();
-            for toolbar in snapshots {
-                let mut name = toolbar.name.clone();
-                let mut visible = toolbar.visible;
-                let mut placement = toolbar.placement;
-                let mut delete = false;
-                ui.horizontal(|ui| {
-                    ui.checkbox(&mut visible, "");
-                    let rename = ui.text_edit_singleline(&mut name);
-                    egui::ComboBox::from_id_salt(("toolbar-placement", toolbar.id.get()))
-                        .selected_text(placement_label(placement))
-                        .show_ui(ui, |ui| {
-                            for side in DockSide::ALL {
-                                ui.selectable_value(
-                                    &mut placement,
-                                    ToolbarPlacement::Docked(side),
-                                    side.label(),
-                                );
+            match state.tab {
+                ToolbarEditorTab::Toolbars => {
+                    let snapshots = layout.toolbars().cloned().collect::<Vec<_>>();
+                    if state
+                        .selected
+                        .is_some_and(|selected| layout.toolbar(selected).is_none())
+                    {
+                        state.selected = None;
+                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(220.0)
+                        .show(ui, |ui| {
+                            for toolbar in snapshots {
+                                let mut visible = toolbar.visible;
+                                ui.horizontal(|ui| {
+                                    if ui.checkbox(&mut visible, "").changed() {
+                                        let _ = layout.set_visible(toolbar.id, visible);
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            state.selected == Some(toolbar.id),
+                                            &toolbar.name,
+                                        )
+                                        .clicked()
+                                    {
+                                        state.selected = Some(toolbar.id);
+                                        state.name.clone_from(&toolbar.name);
+                                        state.error = None;
+                                    }
+                                    ui.weak(placement_label(toolbar.placement));
+                                });
                             }
-                            ui.selectable_value(
-                                &mut placement,
-                                ToolbarPlacement::Floating { x: 220.0, y: 140.0 },
-                                "Floating",
-                            );
                         });
-                    delete = ui.button("Delete").clicked();
-                    if rename.lost_focus() && name != toolbar.name {
-                        if let Err(error) = layout.rename(toolbar.id, &name) {
-                            state.error = Some(error.to_string());
-                        } else {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        ui.label("Name");
+                        ui.text_edit_singleline(&mut state.name);
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button("New").clicked() {
+                            match layout.create(&state.name) {
+                                Ok(id) => {
+                                    state.selected = Some(id);
+                                    state.error = None;
+                                }
+                                Err(error) => state.error = Some(error.to_string()),
+                            }
+                        }
+                        let selected = state.selected;
+                        if ui
+                            .add_enabled(selected.is_some(), egui::Button::new("Rename"))
+                            .clicked()
+                            && let Some(id) = selected
+                        {
+                            match layout.rename(id, &state.name) {
+                                Ok(()) => state.error = None,
+                                Err(error) => state.error = Some(error.to_string()),
+                            }
+                        }
+                        if ui
+                            .add_enabled(selected.is_some(), egui::Button::new("Delete"))
+                            .clicked()
+                            && let Some(id) = selected
+                        {
+                            let _ = layout.delete(id);
+                            state.selected = None;
+                            state.name.clear();
                             state.error = None;
                         }
+                        if ui
+                            .add_enabled(selected.is_some(), egui::Button::new("Reset"))
+                            .clicked()
+                            && let Some(id) = selected
+                        {
+                            let _ = layout.clear_tools(id);
+                            state.error = None;
+                        }
+                        if ui.button("Reset All").clicked() {
+                            layout.reset();
+                            state.selected = None;
+                            state.name.clear();
+                            state.error = None;
+                        }
+                    });
+                    if let Some(id) = state.selected
+                        && let Some(toolbar) = layout.toolbar(id).cloned()
+                    {
+                        let mut placement = toolbar.placement;
+                        ui.horizontal(|ui| {
+                            ui.label("Placement");
+                            egui::ComboBox::from_id_salt(("toolbar-placement", id.get()))
+                                .selected_text(placement_label(placement))
+                                .show_ui(ui, |ui| {
+                                    for side in DockSide::ALL {
+                                        ui.selectable_value(
+                                            &mut placement,
+                                            ToolbarPlacement::Docked(side),
+                                            side.label(),
+                                        );
+                                    }
+                                    ui.selectable_value(
+                                        &mut placement,
+                                        ToolbarPlacement::Floating { x: 220.0, y: 140.0 },
+                                        "Floating",
+                                    );
+                                });
+                        });
+                        if placement != toolbar.placement {
+                            let _ = layout.set_placement(id, placement);
+                        }
                     }
-                });
-                if visible != toolbar.visible {
-                    let _ = layout.set_visible(toolbar.id, visible);
+                    ui.separator();
+                    ui.label("Main Toolbar is immutable. Drag its tools into a custom toolbar.");
                 }
-                if placement != toolbar.placement {
-                    let _ = layout.set_placement(toolbar.id, placement);
-                }
-                if delete {
-                    let _ = layout.delete(toolbar.id);
+                ToolbarEditorTab::Options => {
+                    let mut options = layout.options();
+                    ui.checkbox(&mut options.show_tooltips, "Show Screen Tips on Toolbars");
+                    ui.checkbox(&mut options.large_buttons, "Large Buttons");
+                    layout.set_options(options);
                 }
             }
-            ui.separator();
-            ui.label("Drag a tool from Main to a user toolbar. Drag outside to remove it.");
         });
     state.open = open;
 }
@@ -770,10 +941,21 @@ mod tests {
             layout.toolbar(custom).unwrap().placement(),
             ToolbarPlacement::Docked(DockSide::Left)
         );
+        layout
+            .drop_tool(custom, 0, &main_payload("measure.tape"))
+            .unwrap();
+        layout.clear_tools(custom).unwrap();
+        assert!(layout.toolbar(custom).unwrap().tools().is_empty());
+        layout.set_options(ToolbarOptions {
+            show_tooltips: false,
+            large_buttons: false,
+        });
         layout.delete(tools).unwrap();
         layout.reset();
         assert_eq!(layout.toolbars().len(), 1);
         assert_eq!(layout.toolbars().next().unwrap().name(), "Tools");
+        assert!(!layout.options().show_tooltips);
+        assert!(!layout.options().large_buttons);
     }
 
     #[test]
@@ -869,6 +1051,7 @@ mod tests {
                     tools: Vec::new(),
                 },
             ],
+            options: ToolbarOptions::default(),
             next_id: 7,
         };
         layout.repair_after_restore();
@@ -884,25 +1067,65 @@ mod tests {
     #[test]
     fn toolbar_drop_snaps_to_each_edge_and_floats_in_the_center() {
         let window = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1000.0, 700.0));
+        let button_size = LARGE_TOOL_BUTTON_SIZE;
         assert_eq!(
-            placement_for_drop(window, Pos2::new(500.0, 20.0)),
+            placement_for_drop(window, Pos2::new(500.0, 20.0), button_size),
             ToolbarPlacement::Docked(DockSide::Top)
         );
         assert_eq!(
-            placement_for_drop(window, Pos2::new(500.0, 680.0)),
+            placement_for_drop(window, Pos2::new(500.0, 680.0), button_size),
             ToolbarPlacement::Docked(DockSide::Bottom)
         );
         assert_eq!(
-            placement_for_drop(window, Pos2::new(20.0, 350.0)),
+            placement_for_drop(window, Pos2::new(20.0, 350.0), button_size),
             ToolbarPlacement::Docked(DockSide::Left)
         );
         assert_eq!(
-            placement_for_drop(window, Pos2::new(980.0, 350.0)),
+            placement_for_drop(window, Pos2::new(980.0, 350.0), button_size),
             ToolbarPlacement::Docked(DockSide::Right)
         );
         assert_eq!(
-            placement_for_drop(window, Pos2::new(500.0, 350.0)),
+            placement_for_drop(window, Pos2::new(500.0, 350.0), button_size),
             ToolbarPlacement::Floating { x: 466.0, y: 333.0 }
         );
+    }
+
+    #[test]
+    fn compact_hosts_render_multiple_edges_and_button_sizes() {
+        let catalog = vec![ToolCatalogItem {
+            id: "measure.tape".into(),
+            label: "Tape Measure".into(),
+            category: "Measure".into(),
+            shortcut: Some("M".into()),
+        }];
+        for large_buttons in [false, true] {
+            let context = egui::Context::default();
+            let mut layout = ToolbarLayout::default();
+            let first = layout.toolbars().next().unwrap().id();
+            layout
+                .drop_tool(first, 0, &main_payload("measure.tape"))
+                .unwrap();
+            for (name, side) in [
+                ("Bottom", DockSide::Bottom),
+                ("Left", DockSide::Left),
+                ("Right", DockSide::Right),
+            ] {
+                let id = layout.create(name).unwrap();
+                layout
+                    .set_placement(id, ToolbarPlacement::Docked(side))
+                    .unwrap();
+                layout
+                    .drop_tool(id, 0, &main_payload("measure.tape"))
+                    .unwrap();
+            }
+            layout.set_options(ToolbarOptions {
+                show_tooltips: false,
+                large_buttons,
+            });
+            let output = context.run(egui::RawInput::default(), |context| {
+                show_toolbars(context, &mut layout, &catalog, None);
+            });
+            assert!(!output.shapes.is_empty());
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 [Русский](../ru/research.md) · [Home](../../README.md)
 
-Research dates: 2026-11-27 to 2026-11-28. This records direction selection; SDK versions, access terms, and licenses must be rechecked during integration.
+Research dates: 2026-11-27 to 2026-11-29. This records direction selection; SDK versions, access terms, and licenses must be rechecked during integration.
 
 ## Windows navigation
 
@@ -24,6 +24,9 @@ The archived Rhino source may move; the current entry point is [Rhino 8 Pan](htt
 - [wgpu](https://github.com/gfx-rs/wgpu): a graphics API, not a CAD engine. [egui](https://github.com/emilk/egui): Rust UI; an existing specialized architectural Toolbar system is not assumed.
 
 ## Desktop interface composition
+
+- Official [SketchUp Toolbar Management](https://help.sketchup.com/en/sketchup/toolbars) groups tools by workflow, exposes toolbar visibility and reset controls, and offers screen-tip and large/small icon options. Official [LayOut toolbar customization](https://help.sketchup.com/en/layout/customizing-toolbars-and-menus) documents the Windows-style Toolbars/Commands/Options flow, New/Rename/Delete/Reset actions, drag-based command placement, and a small gray move handle. Arc adopts those interaction cues, compact shared dock rows, and appearance options without copying SketchUp assets.
+- Arc intentionally retains agreed differences: Main Toolbar remains an immutable registry catalog, custom tools can dock to all four sides, and dragging from Main copies rather than moves a tool reference. Current SketchUp documents ordinary bars at top/bottom and its Large Tool Set at one side; Arc's four-edge behavior is a product requirement, not a compatibility claim.
 
 - egui 0.33.3 already provides a [`MenuBar`](https://docs.rs/egui/0.33.3/egui/containers/menu/struct.MenuBar.html) intended for a top panel. Arc should use it for File/Edit/Toolbars/Panels/Help rather than add another menu framework.
 - egui's official [drag-and-drop example](https://github.com/emilk/egui/blob/0.33.3/crates/egui_demo_lib/src/demo/drag_and_drop.rs) demonstrates drop zones, draggable sources, insertion previews, reordering, and transfer between lists. These primitives fit ordered user Toolbars, but Arc still owns the persistent `ToolbarLayout`, immutable Main Toolbar rule, outside-drop removal, four-edge docking, and fixed square sizing. No evaluated crate provides that complete behavior without replacing Arc's tool registry model.
