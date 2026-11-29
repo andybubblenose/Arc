@@ -6,9 +6,9 @@ use arc_tools::{
     ToolEvent, ToolId, ToolKey, ToolRegistry, ViewportRay, register_tape_measure,
 };
 use arc_ui::{
-    AppCommand, CommandAvailability, ToolCatalogItem, ToolbarEditorState, ToolbarLayout,
-    format_project_title, keyboard_command, show_application_menu, show_toolbar_editor,
-    show_toolbars,
+    AppCommand, CommandAvailability, StatusBarContent, ToolCatalogItem, ToolbarEditorState,
+    ToolbarLayout, format_project_title, keyboard_command, show_application_menu, show_status_bar,
+    show_toolbar_editor, show_toolbars,
 };
 use arc_viewport::{
     camera::{Camera, StandardView},
@@ -209,6 +209,42 @@ impl ArcApp {
                 }),
             })
             .collect()
+    }
+
+    fn status_bar_content(&self) -> StatusBarContent {
+        let (active_tool, hint) = self
+            .tool_controller
+            .active_id()
+            .and_then(|id| self.tool_registry.descriptor(id))
+            .map_or_else(
+                || {
+                    (
+                        "Navigation".to_owned(),
+                        "MMB Orbit · Shift+MMB Pan · Wheel Zoom".to_owned(),
+                    )
+                },
+                |descriptor| {
+                    (
+                        descriptor.label().to_owned(),
+                        format!("{} · Esc Cancel", descriptor.hint()),
+                    )
+                },
+            );
+        let measurement = self
+            .preview
+            .primitives()
+            .iter()
+            .rev()
+            .find_map(|primitive| match primitive {
+                PreviewPrimitive::Label { text, .. } => Some(text.clone()),
+                PreviewPrimitive::Point { .. } | PreviewPrimitive::Segment { .. } => None,
+            });
+        StatusBarContent {
+            active_tool,
+            hint,
+            measurement,
+            error: self.error.clone(),
+        }
     }
 
     fn activate_tool(&mut self, id: ToolId) {
@@ -679,32 +715,7 @@ impl eframe::App for ArcApp {
             });
             ui.add_space(4.0);
         });
-        egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.horizontal(|ui| {
-                ui.label("Meters");
-                ui.separator();
-                ui.label("Z up");
-                ui.separator();
-                ui.label(self.visual_style.label());
-                ui.separator();
-                ui.label(format!(
-                    "{} vertices · {} triangles",
-                    self.scene.source_shape().vertices().len(),
-                    self.scene.triangles.len() / 3
-                ));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(active) = self.tool_controller.active_id() {
-                        let label = self
-                            .tool_registry
-                            .descriptor(active)
-                            .map_or(active.as_str(), |descriptor| descriptor.label());
-                        ui.label(format!("Active: {label}   ·   Esc Cancel"));
-                    } else {
-                        ui.label("MMB Orbit   ·   Shift+MMB Pan   ·   Wheel Zoom");
-                    }
-                });
-            });
-        });
+        show_status_bar(ctx, &self.status_bar_content(), None);
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ctx, |ui| {

@@ -78,6 +78,8 @@ Panels are narrow application windows with their own interfaces. They may float 
 
 Snapping uses CAD topological vertices and source mesh vertices, not intermediate render-tessellation points. The search radius is 10 logical pixels, accounting for DPI; the closest visible vertex in screen space is chosen, breaking ties by depth. Occluded vertices are also available in Wireframe. A click without a valid vertex does not confirm a point. Selecting the same vertex twice yields zero distance. Measurements account for Move/Rotate/Scale. Switching the prototype scene cancels the active measurement; source references are revalidated when the document changes.
 
+The bottom status bar shows the active tool and its registry-provided usage hint. With no active tool it shows the core camera gestures. Tape Measure publishes its current preview distance in the right-aligned `Measurements` field, and application errors replace the hint so they remain visible. Measurements is read-only in this stage; typed precise input and real Import/Export progress/cancellation remain work for UI-003.
+
 ## Models and files
 
 `Import` opens OBJ or GLB. Data is validated before changing the project. A placement preview appears on Z=0, preserving internal model offsets; left-click confirms the imported root object's origin position, and Esc cancels. Select, Move, Rotate, Scale, and Delete are available after import, including numeric input. Undo reverses the whole import.

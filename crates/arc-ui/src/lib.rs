@@ -5,7 +5,10 @@
 
 use egui::{Color32, Key, RichText};
 
+mod status_bar;
 mod toolbar;
+
+pub use status_bar::{OperationProgress, StatusBarContent, StatusBarResult, show_status_bar};
 
 pub use toolbar::{
     DockSide, ToolCatalogItem, ToolbarDragOrigin, ToolbarDragPayload, ToolbarEditorState,
