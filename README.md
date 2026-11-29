@@ -6,7 +6,7 @@
 
 Arc is a desktop environment for architectural and object design using sketches, exact B-rep/NURBS geometry, and future geometric and analytical nodes.
 
-> **Status:** early Windows M1 prototype. It currently includes a UI/GPU-independent source document with Undo/Redo commands, a registry-driven Tape Measure with source-vertex snapping, the English application Menu and persistent customizable Toolbar foundations, an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edge overlays, standard views, and a wgpu/egui camera. Direct Toolbar edge dragging, most Menu backends, dockable Panels, modeling tools, Import/Export, and an installer are not implemented yet.
+> **Status:** early Windows M1 prototype. It currently includes a UI/GPU-independent source document with Undo/Redo commands, a registry-driven Tape Measure with source-vertex snapping, the English application Menu and persistent customizable Toolbar foundations with four-edge docking, an exact OCCT cube/NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edge overlays, standard views, and a wgpu/egui camera. Most Menu backends, dockable Panels, modeling tools, Import/Export, and an installer are not implemented yet.
 
 ### First milestone
 
@@ -57,7 +57,7 @@ Original project materials are licensed under [Apache-2.0](LICENSE). Third-party
 
 Arc — настольная среда для архитектурного и предметного проектирования на основе эскизов, точной B-rep/NURBS-геометрии и будущих геометрических и аналитических узлов.
 
-> **Статус:** ранний Windows-прототип M1. Сейчас реализованы независимый от UI/GPU исходный документ с командами Undo/Redo, registry-driven рулетка с привязкой к исходным вершинам, основы английского Menu и сохраняемых настраиваемых Toolbars, точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, smooth Shading, Flat Shading, видимые рёбра, стандартные виды и камера на wgpu/egui. Прямое перетаскивание Toolbar к краю, большинство backend-команд Menu, закрепляемые Panels, инструменты моделирования, Import/Export и установщик ещё не реализованы.
+> **Статус:** ранний Windows-прототип M1. Сейчас реализованы независимый от UI/GPU исходный документ с командами Undo/Redo, registry-driven рулетка с привязкой к исходным вершинам, основы английского Menu и сохраняемых настраиваемых Toolbars с docking к четырём краям, точный куб и тестовая NURBS-поверхность через OCCT, Wireframe, Hidden Line, smooth Shading, Flat Shading, видимые рёбра, стандартные виды и камера на wgpu/egui. Большинство backend-команд Menu, закрепляемые Panels, инструменты моделирования, Import/Export и установщик ещё не реализованы.
 
 ### Первый этап
 

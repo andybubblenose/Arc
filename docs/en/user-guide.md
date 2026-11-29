@@ -2,7 +2,7 @@
 
 [Русский](../ru/user-guide.md) · [Home](../../README.md) · [Tasks](../../TASKS.md)
 
-**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, Tape Measure, and the English Menu/persistent Toolbar foundations. Direct Toolbar edge dragging, Panels, model placement, settings, and most file/edit operations below still describe agreed future behavior.
+**Status:** an early M1 prototype is available. It implements an exact 0.5 m cube, a NURBS test surface, Wireframe, Hidden Line, smooth Shading, Flat Shading, visible edges, grid, Perspective/Orthographic, Orbit, Pan, Zoom, Fit All, focal length, Tape Measure, and the English Menu/persistent Toolbar foundations with four-edge docking. Panels, model placement, settings, and most file/edit operations below still describe agreed future behavior.
 
 ## Running the prototype
 
@@ -65,7 +65,7 @@ The Menu shell is implemented. `New` (Ctrl+N), `Navigation Help`, and `About Arc
 
 The implemented immutable Main Toolbar reads the tool registry and groups every currently registered tool by category; it currently contains Tape Measure. Its tools cannot be added, removed, or reordered. `Toolbars > Edit Toolbars` creates, renames, deletes, shows, hides, and resets several named user Toolbars. Dragging from Main copies a tool into a user Toolbar; dragging within or between user Toolbars reorders or moves it; dropping a user tool outside every drop zone removes it. The same registered tool may appear in several user Toolbars. Every tool button is a fixed 34-logical-pixel square and shows its name and shortcut in a tooltip.
 
-A user Toolbar can currently be assigned through Edit Toolbars to float or dock inside the top, bottom, left, or right window edge. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge, and overflowing contents scroll. Layout, visibility, order, floating position, and tool references persist across application launches; invalid persisted data falls back safely and missing tools are removed. Active-tool state remains clear, and temporary camera navigation does not replace the active tool. Directly dragging the Toolbar frame to an edge remains work for UI-004, which is still `IN_PROGRESS` pending that behavior and manual interaction verification.
+A user Toolbar can be assigned through Edit Toolbars or dragged by its dotted handle. Releasing the handle near the top, bottom, left, or right window edge docks it; releasing it away from an edge makes it floating. It is horizontal at top/bottom and vertical at left/right; several Toolbars may share an edge, and overflowing contents scroll. Layout, visibility, order, floating position, and tool references persist across application launches; invalid persisted data falls back safely and missing tools are removed. Active-tool state remains clear, and temporary camera navigation does not replace the active tool. UI-004 remains `IN_PROGRESS` pending manual interaction verification.
 
 Panels are narrow application windows with their own interfaces. They may float or dock only at the left or right edge; top, bottom, and viewport-center docking are not valid. Several Panels can share a side as tabs or a vertical arrangement. `Panels > Edit Panels` controls visibility and resets the Panel layout. Panel registration is separate from the tool registry.
 

@@ -1,9 +1,10 @@
 use std::{fmt, sync::Arc};
 
-use egui::{Color32, DragAndDrop, Frame, Id, RichText, Vec2};
+use egui::{Color32, DragAndDrop, Frame, Id, Pos2, Rect, RichText, Vec2};
 use serde::{Deserialize, Serialize};
 
 pub const TOOL_BUTTON_SIZE: f32 = 34.0;
+const DOCK_SNAP_DISTANCE: f32 = 48.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct ToolbarId(u64);
@@ -333,6 +334,11 @@ pub struct ToolbarDragPayload {
     pub origin: ToolbarDragOrigin,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ToolbarMovePayload {
+    toolbar: ToolbarId,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ToolCatalogItem {
     pub id: String,
@@ -483,10 +489,16 @@ pub fn show_toolbars(
     for toolbar in hidden {
         let _ = layout.set_visible(toolbar, false);
     }
-    if context.input(|input| input.pointer.any_released())
-        && let Some(payload) = DragAndDrop::take_payload::<ToolbarDragPayload>(context)
-    {
-        let _ = layout.drop_outside(&payload);
+    if context.input(|input| input.pointer.any_released()) {
+        if let Some(payload) = DragAndDrop::take_payload::<ToolbarMovePayload>(context)
+            && let Some(position) = context.pointer_interact_pos()
+        {
+            let placement = placement_for_drop(context.content_rect(), position);
+            let _ = layout.set_placement(payload.toolbar, placement);
+        }
+        if let Some(payload) = DragAndDrop::take_payload::<ToolbarDragPayload>(context) {
+            let _ = layout.drop_outside(&payload);
+        }
     }
     result
 }
@@ -541,6 +553,16 @@ fn toolbar_row(
     let add = |ui: &mut egui::Ui,
                result: &mut ToolbarUiResult,
                drops: &mut Vec<(ToolbarId, usize, Arc<ToolbarDragPayload>)>| {
+        ui.dnd_drag_source(
+            Id::new(("toolbar-move-handle", toolbar.id.get())),
+            ToolbarMovePayload {
+                toolbar: toolbar.id,
+            },
+            |ui| {
+                ui.label(RichText::new("⠿").strong())
+                    .on_hover_text("Drag toolbar to dock or float");
+            },
+        );
         ui.label(RichText::new(&toolbar.name).small());
         for index in 0..=toolbar.tools.len() {
             let slot_size = if vertical {
@@ -587,6 +609,27 @@ fn toolbar_row(
         egui::ScrollArea::horizontal().show(ui, |ui| {
             ui.horizontal(|ui| add(ui, result, drops));
         });
+    }
+}
+
+fn placement_for_drop(window: Rect, position: Pos2) -> ToolbarPlacement {
+    let edges = [
+        ((position.y - window.top()).abs(), DockSide::Top),
+        ((position.y - window.bottom()).abs(), DockSide::Bottom),
+        ((position.x - window.left()).abs(), DockSide::Left),
+        ((position.x - window.right()).abs(), DockSide::Right),
+    ];
+    let (distance, side) = edges
+        .into_iter()
+        .min_by(|left, right| left.0.total_cmp(&right.0))
+        .expect("four window edges are always available");
+    if distance <= DOCK_SNAP_DISTANCE {
+        ToolbarPlacement::Docked(side)
+    } else {
+        ToolbarPlacement::Floating {
+            x: (position.x - TOOL_BUTTON_SIZE).clamp(window.left(), window.right()),
+            y: (position.y - TOOL_BUTTON_SIZE / 2.0).clamp(window.top(), window.bottom()),
+        }
     }
 }
 
@@ -836,5 +879,30 @@ mod tests {
         let restored_id = restored.id();
         let created = layout.create("New").unwrap();
         assert_ne!(created, restored_id);
+    }
+
+    #[test]
+    fn toolbar_drop_snaps_to_each_edge_and_floats_in_the_center() {
+        let window = Rect::from_min_max(Pos2::new(0.0, 0.0), Pos2::new(1000.0, 700.0));
+        assert_eq!(
+            placement_for_drop(window, Pos2::new(500.0, 20.0)),
+            ToolbarPlacement::Docked(DockSide::Top)
+        );
+        assert_eq!(
+            placement_for_drop(window, Pos2::new(500.0, 680.0)),
+            ToolbarPlacement::Docked(DockSide::Bottom)
+        );
+        assert_eq!(
+            placement_for_drop(window, Pos2::new(20.0, 350.0)),
+            ToolbarPlacement::Docked(DockSide::Left)
+        );
+        assert_eq!(
+            placement_for_drop(window, Pos2::new(980.0, 350.0)),
+            ToolbarPlacement::Docked(DockSide::Right)
+        );
+        assert_eq!(
+            placement_for_drop(window, Pos2::new(500.0, 350.0)),
+            ToolbarPlacement::Floating { x: 466.0, y: 333.0 }
+        );
     }
 }
